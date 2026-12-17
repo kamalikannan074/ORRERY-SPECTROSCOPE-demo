@@ -953,6 +953,7 @@
     ctx.scale(scale, scale);
 
     drawBackground();
+    drawCentralMachine();
     drawOrreryRings();
     drawBeams();
     drawSparks();
@@ -963,18 +964,33 @@
     drawPrisms();
     drawMirrors();
     SpectroscopeSystem.draw(ctx, state);
+    drawCanvasSpectrumDisplay();
 
     ctx.restore();
   }
 
   function drawBackground() {
-    const grad = ctx.createRadialGradient(500, 300, 40, 500, 300, 620);
-    grad.addColorStop(0, "#0d162b");
-    grad.addColorStop(1, "#050811");
+    const grad = ctx.createRadialGradient(500, 300, 40, 500, 300, 640);
+    grad.addColorStop(0, "#0e1930");
+    grad.addColorStop(0.55, "#070c1a");
+    grad.addColorStop(1, "#03050c");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.045)";
+    // Subtle cosmic nebula glows
+    const neb1 = ctx.createRadialGradient(220, 140, 10, 220, 140, 220);
+    neb1.addColorStop(0, "rgba(56, 189, 248, 0.06)");
+    neb1.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = neb1;
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    const neb2 = ctx.createRadialGradient(780, 460, 10, 780, 460, 240);
+    neb2.addColorStop(0, "rgba(212, 168, 83, 0.05)");
+    neb2.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = neb2;
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.04)";
     ctx.lineWidth = 1;
     for (let x = 100; x < LOGICAL_W; x += 100) {
       ctx.beginPath();
@@ -989,13 +1005,139 @@
       ctx.stroke();
     }
 
-    for (const s of stars) {
-      const alpha = 0.25 + 0.35 * Math.sin(animTime * 1.4 + s.phase);
-      ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+    // Glowing stars + diffraction spikes on brighter stars
+    stars.forEach((s, idx) => {
+      const tw = 0.3 + 0.45 * Math.sin(animTime * 1.4 + s.phase);
+      if (idx % 9 === 0) {
+        const halo = ctx.createRadialGradient(s.x, s.y, 0.5, s.x, s.y, 8);
+        halo.addColorStop(0, `rgba(250, 235, 190, ${Math.min(1, tw + 0.25).toFixed(2)})`);
+        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(250, 235, 190, ${(tw * 0.7).toFixed(2)})`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(s.x - 5, s.y);
+        ctx.lineTo(s.x + 5, s.y);
+        ctx.moveTo(s.x, s.y - 5);
+        ctx.lineTo(s.x, s.y + 5);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = `rgba(226, 232, 240, ${tw.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  }
+
+  function drawCentralMachine() {
+    const c = state.level.orreryCenter;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+
+    // Outer antique brass astrolabe dial with degree ticks
+    const dialR = 64;
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.32)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, dialR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let deg = 0; deg < 360; deg += 15) {
+      const rad = degToRad(deg);
+      const isMajor = deg % 45 === 0;
+      const rIn = isMajor ? dialR - 8 : dialR - 4;
+      ctx.strokeStyle = isMajor ? "rgba(212, 168, 83, 0.55)" : "rgba(212, 168, 83, 0.25)";
+      ctx.lineWidth = isMajor ? 1.5 : 1;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.moveTo(Math.cos(rad) * rIn, Math.sin(rad) * rIn);
+      ctx.lineTo(Math.cos(rad) * dialR, Math.sin(rad) * dialR);
+      ctx.stroke();
+    }
+
+    // Slow counter-rotating inner brass gear ring
+    ctx.save();
+    ctx.rotate(-animTime * 0.12);
+    const gearR = 44;
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.42)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, gearR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const teeth = 16;
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2;
+      ctx.fillStyle = "rgba(212, 168, 83, 0.38)";
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (gearR + 3), Math.sin(a) * (gearR + 3), 2, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawCanvasSpectrumDisplay() {
+    const x = 16;
+    const y = 16;
+    const w = 212;
+    const h = 52;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(9, 14, 26, 0.86)";
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#d4a853";
+    ctx.font = "700 9px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("SPECTROGRAPH", x + 10, y + 15);
+
+    ctx.fillStyle = state.spectrumMatchPct === 100 ? "#22c55e" : "#38bdf8";
+    ctx.textAlign = "right";
+    ctx.fillText(`${state.spectrumMatchPct}% LOCK`, x + w - 10, y + 15);
+
+    // Continuous spectrum strip
+    const sx = x + 10;
+    const sy = y + 23;
+    const sw = w - 20;
+    const sh = 18;
+    const grad = ctx.createLinearGradient(sx, 0, sx + sw, 0);
+    grad.addColorStop(0, "rgba(244, 63, 94, 0.28)");
+    grad.addColorStop(0.5, "rgba(34, 197, 94, 0.28)");
+    grad.addColorStop(1, "rgba(56, 189, 248, 0.28)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx, sy, sw, sh);
+
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sx, sy, sw, sh);
+
+    // Target absorption/emission lines
+    const bands = state.level.absorptionSpectrum?.bands || [];
+    const posMap = { red: 0.18, green: 0.5, blue: 0.82, white: 0.5 };
+    bands.forEach((band) => {
+      const lx = sx + (posMap[band] ?? 0.5) * sw;
+      const matched = state.matchedBands.has(band);
+      const cInfo = COLOR_MAP[band] || COLOR_MAP.white;
+      ctx.strokeStyle = matched ? cInfo.hex : "rgba(5, 8, 17, 0.9)";
+      ctx.lineWidth = matched ? 4 : 3;
+      ctx.beginPath();
+      ctx.moveTo(lx, sy + 1);
+      ctx.lineTo(lx, sy + sh - 1);
+      ctx.stroke();
+    });
+
+    ctx.restore();
   }
 
   function drawOrreryRings() {
@@ -1272,8 +1414,17 @@
       ctx.save();
       ctx.translate(lock.x, lock.y);
 
+      // Outer antique brass indicator ring
+      ctx.strokeStyle = lock.locked ? "rgba(212, 168, 83, 0.9)" : "rgba(212, 168, 83, 0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(lock.locked ? [] : [4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, LOCK_RADIUS + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
       if (lock.locked) {
-        const pulse = LOCK_RADIUS + 8 + Math.sin(animTime * 5) * 3;
+        const pulse = LOCK_RADIUS + 11 + Math.sin(animTime * 5) * 3;
         ctx.strokeStyle = cInfo.glow;
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -1294,10 +1445,10 @@
       ctx.arc(0, 0, lock.locked ? 10 : 6, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = lock.locked ? "#f8fafc" : "#94a3b8";
+      ctx.fillStyle = lock.locked ? "#f8fafc" : "#cbd5e1";
       ctx.font = "600 11px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(`${lock.element} · ${lock.wavelengthNm}nm`, 0, LOCK_RADIUS + 16);
+      ctx.fillText(`${lock.element} · ${lock.wavelengthNm}nm`, 0, LOCK_RADIUS + 20);
 
       ctx.restore();
     }
