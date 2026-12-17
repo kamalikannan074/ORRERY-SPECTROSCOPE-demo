@@ -12,10 +12,11 @@
   const MAX_RAYS = 48;
 
   const COLOR_MAP = {
-    white: { hex: "#f8fafc", glow: "rgba(248, 250, 252, 0.55)", label: "White" },
-    red:   { hex: "#f43f5e", glow: "rgba(244, 63, 94, 0.65)",  label: "Red" },
-    green: { hex: "#22c55e", glow: "rgba(34, 197, 94, 0.65)",  label: "Green" },
-    blue:  { hex: "#38bdf8", glow: "rgba(56, 189, 248, 0.65)", label: "Blue" }
+    white:  { hex: "#f8fafc", glow: "rgba(248, 250, 252, 0.55)", label: "White" },
+    red:    { hex: "#f43f5e", glow: "rgba(244, 63, 94, 0.65)",  label: "Red" },
+    yellow: { hex: "#facc15", glow: "rgba(250, 204, 21, 0.65)", label: "Yellow" },
+    green:  { hex: "#22c55e", glow: "rgba(34, 197, 94, 0.65)",  label: "Green" },
+    blue:   { hex: "#38bdf8", glow: "rgba(56, 189, 248, 0.65)", label: "Blue" }
   };
 
   const LEVELS = window.ORRERY_LEVELS || [];
@@ -39,6 +40,7 @@
     tideValue: document.getElementById("tide-value"),
     spectrumBar: document.getElementById("spectrum-bar"),
     spectrumPct: document.getElementById("spectrum-match-pct"),
+    spectrumWarning: document.getElementById("spectrum-warning"),
     sensorChips: document.getElementById("sensor-chips"),
     btnPrev: document.getElementById("btn-prev"),
     btnNext: document.getElementById("btn-next"),
@@ -390,7 +392,12 @@
     recompute(state) {
       state.beams = [];
       state.sparks = [];
-      for (const lock of state.elementLocks) lock.locked = false;
+      state.mismatchWarning = null;
+      const prevLocked = new Map(state.elementLocks.map((l) => [l.id, l.locked]));
+      for (const lock of state.elementLocks) {
+        lock.locked = false;
+        lock.mismatchColor = null;
+      }
 
       const blockers = this.collectDynamicBlockers(state);
       const spec = state.spectroscope;
@@ -503,7 +510,8 @@
           const dispersions = [
             { color: "red", offset: -45 },
             { color: "green", offset: 0 },
-            { color: "blue", offset: 45 }
+            { color: "blue", offset: 45 },
+            { color: "yellow", offset: 90 }
           ];
           for (const d of dispersions) {
             if (ray.color === "white" || ray.color === d.color) {
@@ -538,8 +546,18 @@
           const lock = bestHit.obj;
           if (ray.color === lock.color) {
             lock.locked = true;
+          } else {
+            lock.mismatchColor = ray.color;
+            const expectedLabel = (COLOR_MAP[lock.color] || COLOR_MAP.white).label;
+            const gotLabel = (COLOR_MAP[ray.color] || COLOR_MAP.white).label;
+            state.mismatchWarning = `${lock.element} requires ${expectedLabel} (got ${gotLabel})`;
           }
         }
+      }
+
+      const newlyLocked = state.elementLocks.some((l) => l.locked && !prevLocked.get(l.id));
+      if (newlyLocked && !state.won) {
+        SoundSystem.playAlign();
       }
 
       return SpectrumMatcher.evaluate(state);
@@ -953,6 +971,16 @@
     }
     dom.spectrumPct.textContent = `${state.spectrumMatchPct}%`;
 
+    if (dom.spectrumWarning) {
+      if (state.mismatchWarning) {
+        dom.spectrumWarning.textContent = `⚠ ${state.mismatchWarning}`;
+        dom.spectrumWarning.classList.remove("hidden");
+      } else {
+        dom.spectrumWarning.textContent = "";
+        dom.spectrumWarning.classList.add("hidden");
+      }
+    }
+
     // Element lock chips
     dom.sensorChips.innerHTML = "";
     for (const lock of state.elementLocks) {
@@ -1223,31 +1251,40 @@
     ctx.textAlign = "right";
     ctx.fillText(`${state.spectrumMatchPct}% LOCK`, x + w - 10, y + 15);
 
-    // Continuous spectrum strip
+    // Continuous spectrum strip (Red -> Yellow -> Green -> Blue)
     const sx = x + 10;
     const sy = y + 23;
     const sw = w - 20;
     const sh = 18;
     const grad = ctx.createLinearGradient(sx, 0, sx + sw, 0);
-    grad.addColorStop(0, "rgba(244, 63, 94, 0.28)");
-    grad.addColorStop(0.5, "rgba(34, 197, 94, 0.28)");
-    grad.addColorStop(1, "rgba(56, 189, 248, 0.28)");
+    grad.addColorStop(0, "rgba(244, 63, 94, 0.3)");
+    grad.addColorStop(0.35, "rgba(250, 204, 21, 0.3)");
+    grad.addColorStop(0.65, "rgba(34, 197, 94, 0.3)");
+    grad.addColorStop(1, "rgba(56, 189, 248, 0.3)");
     ctx.fillStyle = grad;
     ctx.fillRect(sx, sy, sw, sh);
 
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+    ctx.strokeStyle = state.mismatchWarning ? "rgba(244, 63, 94, 0.75)" : "rgba(148, 163, 184, 0.3)";
     ctx.lineWidth = 1;
     ctx.strokeRect(sx, sy, sw, sh);
 
     // Target absorption/emission lines
     const bands = state.level.absorptionSpectrum?.bands || [];
-    const posMap = { red: 0.18, green: 0.5, blue: 0.82, white: 0.5 };
+    const posMap = { red: 0.14, yellow: 0.38, green: 0.62, blue: 0.86, white: 0.5 };
     bands.forEach((band) => {
       const lx = sx + (posMap[band] ?? 0.5) * sw;
       const matched = state.matchedBands.has(band);
       const cInfo = COLOR_MAP[band] || COLOR_MAP.white;
-      ctx.strokeStyle = matched ? cInfo.hex : "rgba(5, 8, 17, 0.9)";
-      ctx.lineWidth = matched ? 4 : 3;
+      if (matched) {
+        ctx.strokeStyle = cInfo.glow;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(lx, sy + 1);
+        ctx.lineTo(lx, sy + sh - 1);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = matched ? cInfo.hex : "rgba(5, 8, 17, 0.92)";
+      ctx.lineWidth = matched ? 3.5 : 3;
       ctx.beginPath();
       ctx.moveTo(lx, sy + 1);
       ctx.lineTo(lx, sy + sh - 1);
@@ -1536,15 +1573,19 @@
 
       ctx.fillStyle = "#f43f5e";
       ctx.beginPath();
-      ctx.arc(10, -8, 2.5, 0, Math.PI * 2);
+      ctx.arc(10, -8, 2.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#22c55e";
       ctx.beginPath();
-      ctx.arc(14, 0, 2.5, 0, Math.PI * 2);
+      ctx.arc(14, 0, 2.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#38bdf8";
       ctx.beginPath();
-      ctx.arc(10, 8, 2.5, 0, Math.PI * 2);
+      ctx.arc(10, 8, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(0, 14, 2.4, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
@@ -1578,12 +1619,17 @@
   function drawElementLocks() {
     for (const lock of state.elementLocks) {
       const cInfo = COLOR_MAP[lock.color] || COLOR_MAP.white;
+      const isMismatch = Boolean(lock.mismatchColor) && !lock.locked;
       ctx.save();
       ctx.translate(lock.x, lock.y);
 
       // Outer antique brass indicator ring
-      ctx.strokeStyle = lock.locked ? "rgba(212, 168, 83, 0.9)" : "rgba(212, 168, 83, 0.35)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = isMismatch
+        ? "rgba(244, 63, 94, 0.85)"
+        : lock.locked
+          ? "rgba(212, 168, 83, 0.9)"
+          : "rgba(212, 168, 83, 0.35)";
+      ctx.lineWidth = isMismatch ? 2.2 : 1.5;
       ctx.setLineDash(lock.locked ? [] : [4, 4]);
       ctx.beginPath();
       ctx.arc(0, 0, LOCK_RADIUS + 6, 0, Math.PI * 2);
@@ -1599,7 +1645,7 @@
         ctx.stroke();
       }
 
-      ctx.fillStyle = lock.locked ? cInfo.glow : "#0f172a";
+      ctx.fillStyle = lock.locked ? cInfo.glow : isMismatch ? "rgba(244, 63, 94, 0.16)" : "#0f172a";
       ctx.strokeStyle = cInfo.hex;
       ctx.lineWidth = lock.locked ? 3.5 : 2.2;
       ctx.beginPath();
@@ -1612,10 +1658,14 @@
       ctx.arc(0, 0, lock.locked ? 10 : 6, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = lock.locked ? "#f8fafc" : "#cbd5e1";
+      ctx.fillStyle = isMismatch ? "#fda4af" : lock.locked ? "#f8fafc" : "#cbd5e1";
       ctx.font = "600 11px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(`${lock.element} · ${lock.wavelengthNm}nm`, 0, LOCK_RADIUS + 20);
+      ctx.fillText(
+        isMismatch ? `⚠ ${lock.element} (Wrong Line)` : `${lock.element} · ${cInfo.label}`,
+        0,
+        LOCK_RADIUS + 20
+      );
 
       ctx.restore();
     }

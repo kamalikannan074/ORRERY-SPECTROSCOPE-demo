@@ -127,6 +127,7 @@
           <span class="spectro-label">ABSORPTION SPECTRUM</span>
           <div id="spectrum-bar" class="spectrum-bar" aria-label="Absorption Spectrum Match"></div>
           <span id="spectrum-match-pct" class="spectrum-pct">0%</span>
+          <span id="spectrum-warning" class="spectrum-warning hidden" role="status"></span>
           <div id="sensor-chips" class="sensor-chips"></div>
         </div>
         <div class="controls-hint">
@@ -187,8 +188,8 @@
       </div>
       <ul class="help-list">
         <li><strong>Spectroscope Rotation:</strong> Rotate the primary brass collimator using <kbd>Q</kbd> / <kbd>E</kbd>, the <strong>Spec</strong> buttons, or by clicking the Spectroscope directly on the canvas to aim the starlight beam.</li>
-        <li><strong>Absorption Lines:</strong> Prisms split white starlight into distinct spectral wavelengths (<span class="c-red">656nm Red</span>, <span class="c-green">532nm Green</span>, <span class="c-blue">450nm Blue</span>). Watch the <strong>Absorption Spectrum</strong> bar at the bottom to track matched bands from 0% to 100%.</li>
-        <li><strong>Elemental Locks:</strong> Each planetary sensor is tuned to a specific element (such as <em>H-&alpha;</em>, <em>O-III</em>, <em>Fe-I</em>, <em>Mg-I</em>, or <em>He-I</em>). Direct the matching wavelength into every elemental lock simultaneously to calibrate the sector.</li>
+        <li><strong>Absorption Lines:</strong> Prisms split white starlight into coloured absorption lines (<span class="c-red">Hydrogen - Red</span>, <span class="c-yellow">Helium - Yellow</span>, <span class="c-blue">Oxygen - Blue</span>, <span class="c-green">Carbon - Green</span>). Watch the <strong>Absorption Spectrum</strong> bar to track matched lines from 0% to 100%.</li>
+        <li><strong>Elemental Locks:</strong> Each planetary sensor is tuned to one of the four elements. Align the matching coloured wavelength into every required elemental lock simultaneously to unlock the sector.</li>
         <li><strong>Mirrors &amp; Prisms:</strong> Click any rotatable optical node to turn it 45&deg; clockwise (<kbd>Shift+Click</kbd> or <kbd>Right-Click</kbd> for counter-clockwise).</li>
         <li><strong>Planetary Arms, Epicycles &amp; Tide Cycles:</strong> Step rotatable arms with <kbd>A</kbd> / <kbd>D</kbd>, time moving epicycle moons, and account for gravitational tide cycles that expand and contract orbital radii.</li>
       </ul>

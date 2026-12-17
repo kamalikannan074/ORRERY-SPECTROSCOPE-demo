@@ -1,14 +1,18 @@
 /**
  * G1287: Orrery Spectroscope - 5-Level Declarative Configuration
  * Logical coordinate space: 1000 x 600 (center at 500, 300)
- * All interactive nodes and labels are kept within safe playable bounds
- * (x: 120..880, y: 100..500).
+ *
+ * Four Elemental Lock Types:
+ * 1. Hydrogen - Red    (656nm)
+ * 2. Helium   - Yellow (587nm)
+ * 3. Oxygen   - Blue   (486nm)
+ * 4. Carbon   - Green  (517nm)
  */
 window.ORRERY_LEVELS = [
   {
     id: 1,
     name: "Sector 01: Collimator Alignment",
-    subtitle: "Rotate the central Spectroscope (Q/E) and align the mirror to lock Hydrogen-Alpha.",
+    subtitle: "Rotate the central Spectroscope (Q/E) and align the mirror to lock Hydrogen (Red).",
     par: 2,
     baseScore: 1000,
     timeLimitSec: 90,
@@ -32,19 +36,21 @@ window.ORRERY_LEVELS = [
       { x: 700, y: 300, angle: 0, rotatable: true }
     ],
     prisms: [],
-    filters: [],
+    filters: [
+      { x: 600, y: 300, color: "red" }
+    ],
     blockers: [],
     absorptionSpectrum: {
-      bands: ["white"]
+      bands: ["red"]
     },
     elementLocks: [
-      { id: "lock-h", x: 700, y: 475, element: "H-α", color: "white", wavelengthNm: 656, label: "Hydrogen" }
+      { id: "lock-h", x: 700, y: 475, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)" }
     ]
   },
   {
     id: 2,
     name: "Sector 02: Planetary Arm",
-    subtitle: "Step the Planetary Arm (A/D) to clear the Umbra moon, then route light to Oxygen-III.",
+    subtitle: "Step the Planetary Arm (A/D) to clear Umbra, then route light to Oxygen (Blue).",
     par: 3,
     baseScore: 1250,
     timeLimitSec: 120,
@@ -83,19 +89,21 @@ window.ORRERY_LEVELS = [
       { x: 760, y: 125, angle: 0, rotatable: true }
     ],
     prisms: [],
-    filters: [],
+    filters: [
+      { x: 500, y: 125, color: "blue" }
+    ],
     blockers: [],
     absorptionSpectrum: {
-      bands: ["white"]
+      bands: ["blue"]
     },
     elementLocks: [
-      { id: "lock-o", x: 240, y: 125, element: "O-III", color: "white", wavelengthNm: 500, label: "Oxygen" }
+      { id: "lock-o", x: 240, y: 125, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)" }
     ]
   },
   {
     id: 3,
     name: "Sector 03: Chromatic Epicycle",
-    subtitle: "Disperse central starlight through the prism while timing the orbiting epicycle moon.",
+    subtitle: "Disperse starlight to lock Hydrogen (Red), Carbon (Green), and Oxygen (Blue).",
     par: 2,
     baseScore: 1500,
     timeLimitSec: 150,
@@ -145,15 +153,15 @@ window.ORRERY_LEVELS = [
       bands: ["red", "green", "blue"]
     },
     elementLocks: [
-      { id: "lock-fe", x: 790, y: 150, element: "Fe-I", color: "red", wavelengthNm: 656, label: "656nm Red" },
-      { id: "lock-mg", x: 845, y: 300, element: "Mg-I", color: "green", wavelengthNm: 532, label: "532nm Green" },
-      { id: "lock-he", x: 790, y: 450, element: "He-I", color: "blue", wavelengthNm: 450, label: "450nm Blue" }
+      { id: "lock-h3", x: 790, y: 150, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)" },
+      { id: "lock-c3", x: 845, y: 300, element: "Carbon", color: "green", wavelengthNm: 517, label: "Carbon (Green)" },
+      { id: "lock-o3", x: 790, y: 450, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)" }
     ]
   },
   {
     id: 4,
     name: "Sector 04: Tidal Resonance",
-    subtitle: "Account for the gravitational Tide Cycle as you align the prism, filter, and locks.",
+    subtitle: "Account for the Tide Cycle and align Hydrogen (Red) and Helium (Yellow).",
     par: 2,
     baseScore: 1750,
     timeLimitSec: 160,
@@ -198,21 +206,21 @@ window.ORRERY_LEVELS = [
       { x: 320, y: 300, angle: 135, rotatable: true }
     ],
     filters: [
-      { x: 260, y: 240, color: "blue" }
+      { x: 320, y: 215, color: "yellow" }
     ],
     blockers: [],
     absorptionSpectrum: {
-      bands: ["red", "blue"]
+      bands: ["red", "yellow"]
     },
     elementLocks: [
-      { id: "lock-h4", x: 180, y: 440, element: "H-α", color: "red", wavelengthNm: 656, label: "656nm Red" },
-      { id: "lock-he4", x: 200, y: 180, element: "He-II", color: "blue", wavelengthNm: 450, label: "450nm Blue" }
+      { id: "lock-h4", x: 180, y: 440, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)" },
+      { id: "lock-he4", x: 320, y: 130, element: "Helium", color: "yellow", wavelengthNm: 587, label: "Helium (Yellow)" }
     ]
   },
   {
     id: 5,
     name: "Sector 05: Grand Orrery",
-    subtitle: "Master every subsystem—central Spectroscope, Planetary Arm, Epicycle, Tide Cycle, and Prism.",
+    subtitle: "Lock all four elements simultaneously: Hydrogen, Helium, Oxygen, and Carbon.",
     par: 5,
     baseScore: 2200,
     timeLimitSec: 180,
@@ -273,12 +281,13 @@ window.ORRERY_LEVELS = [
     ],
     blockers: [],
     absorptionSpectrum: {
-      bands: ["red", "green", "blue"]
+      bands: ["red", "yellow", "green", "blue"]
     },
     elementLocks: [
-      { id: "lock-fe5", x: 410, y: 240, element: "Fe-XIV", color: "red", wavelengthNm: 656, label: "656nm Red" },
-      { id: "lock-o5", x: 500, y: 440, element: "O-III", color: "green", wavelengthNm: 532, label: "532nm Green" },
-      { id: "lock-he5", x: 160, y: 270, element: "He-I", color: "blue", wavelengthNm: 450, label: "450nm Blue" }
+      { id: "lock-h5", x: 410, y: 240, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)" },
+      { id: "lock-he5", x: 150, y: 130, element: "Helium", color: "yellow", wavelengthNm: 587, label: "Helium (Yellow)" },
+      { id: "lock-c5", x: 500, y: 440, element: "Carbon", color: "green", wavelengthNm: 517, label: "Carbon (Green)" },
+      { id: "lock-o5", x: 160, y: 270, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)" }
     ]
   }
 ];

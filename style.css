@@ -538,6 +538,19 @@ body {
   min-width: 36px;
 }
 
+.spectrum-warning {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.16);
+  border: 1px solid rgba(244, 63, 94, 0.5);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.c-yellow { color: #facc15; font-weight: 600; }
+
 .sensor-chips {
   display: flex;
   align-items: center;
