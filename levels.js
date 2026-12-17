@@ -138,6 +138,8 @@ window.ORRERY_LEVELS = [
         parentArmId: "arm-beta",
         radius: 48,
         angle: 0,
+        stepDeg: 45,
+        rotatable: true,
         speedDegPerSec: 48,
         body: { type: "blocker", radius: 20, label: "Epicycle" }
       }
@@ -258,6 +260,8 @@ window.ORRERY_LEVELS = [
         parentArmId: "arm-grand",
         radius: 38,
         angle: 90,
+        stepDeg: 45,
+        rotatable: true,
         speedDegPerSec: 36,
         body: { type: "blocker", radius: 13, label: "Deimos" }
       }

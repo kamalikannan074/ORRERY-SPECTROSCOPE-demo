@@ -219,9 +219,39 @@
           epi.angle = normalizeDeg(epi.angle + epi.speedDegPerSec * dt);
           epi.displayAngle = epi.angle;
         } else {
-          epi.displayAngle = shortestAngleStep(epi.displayAngle, epi.angle);
+          const isClamped = typeof epi.minAngle === "number" && typeof epi.maxAngle === "number";
+          epi.displayAngle = shortestAngleStep(epi.displayAngle, epi.angle, isClamped);
         }
+        epi.aligned = isEntityAligned(epi);
       }
+    },
+    rotateEpicycle(state, epi, dir) {
+      if (!epi || !epi.rotatable || state.won) return false;
+      const res = applyAngleLimits(epi, epi.angle + dir * (epi.stepDeg || 45));
+      if (res.angle === epi.angle) {
+        epi.limitFlashUntil = animTime + 0.35;
+        SoundSystem.playLimit();
+        return false;
+      }
+      epi.angle = res.angle;
+      epi.displayAngle = epi.angle;
+      state.moves += 1;
+      SoundSystem.playRotate();
+      return true;
+    },
+    setEpicycleAngle(state, epi, rawDeg) {
+      if (!epi || !epi.rotatable || state.won) return false;
+      const res = applyAngleLimits(epi, rawDeg);
+      if (res.hitLimit && res.angle === epi.angle) {
+        epi.limitFlashUntil = animTime + 0.35;
+        return false;
+      }
+      if (res.angle === epi.angle) return false;
+      epi.angle = res.angle;
+      epi.displayAngle = epi.angle;
+      state.moves += 1;
+      SoundSystem.playRotate();
+      return true;
     },
     getWorldPos(state, epi, useDisplay = false) {
       const parent = state.planetaryArms.find((a) => a.id === epi.parentArmId);
@@ -1079,6 +1109,14 @@
         return { kind: "arm", node: arm };
       }
     }
+    for (const epi of state.epicycles) {
+      if (!epi.rotatable) continue;
+      const pos = EpicycleSystem.getWorldPos(state, epi, true);
+      const bodyR = (epi.body?.radius || 16) + 14;
+      if (Math.hypot(lx - pos.x, ly - pos.y) <= bodyR) {
+        return { kind: "epicycle", node: epi };
+      }
+    }
     if (
       state.spectroscope.rotatable &&
       Math.hypot(lx - state.spectroscope.x, ly - state.spectroscope.y) <= hitRadius
@@ -1432,6 +1470,24 @@
       if (epi.body?.type === "blocker") {
         drawMoonBody(info.x, info.y, epi.body.radius, epi.body.label);
       }
+
+      if (epi.rotatable) {
+        const isHovered = hoveredNode && hoveredNode.kind === "epicycle" && hoveredNode.node.id === epi.id;
+        const bodyR = (epi.body?.radius || 14) + 5;
+        ctx.save();
+        if (isHovered) {
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.8)";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(info.x, info.y, bodyR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#f3d48c";
+        ctx.font = "700 9px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`${Math.round(normalizeDeg(epi.angle))}°`, info.x, info.y - bodyR - 4);
+        ctx.restore();
+      }
     }
   }
 
@@ -1731,6 +1787,8 @@
         SpectroscopeSystem.rotate(state, dir);
       } else if (hit.kind === "arm") {
         PlanetaryArmSystem.rotateArm(state, hit.node, dir);
+      } else if (hit.kind === "epicycle") {
+        EpicycleSystem.rotateEpicycle(state, hit.node, dir);
       } else {
         hit.node.angle = normalizeDeg(hit.node.angle + dir * 45);
         state.moves += 1;
@@ -1741,13 +1799,38 @@
       checkVictory();
     },
 
+    rotateArmByArrow(dir) {
+      if (!state || state.won) return;
+      const rotArm = state.planetaryArms.find((a) => a.rotatable);
+      const rotEpi = state.epicycles.find((e) => e.rotatable);
+      let changed = false;
+      if (rotEpi && !rotArm) {
+        changed = EpicycleSystem.rotateEpicycle(state, rotEpi, dir);
+      } else if (rotArm) {
+        changed = PlanetaryArmSystem.rotateArm(state, rotArm, dir);
+      } else {
+        changed = SpectroscopeSystem.rotate(state, dir);
+      }
+      if (changed) {
+        OpticsEngine.recompute(state);
+        updateUI();
+        checkVictory();
+      }
+    },
+
     bind() {
       dom.canvas.addEventListener("pointermove", (e) => {
         if (!state) return;
         const pt = clientToLogical(e.clientX, e.clientY);
 
         if (this.dragState) {
-          const { hit, center } = this.dragState;
+          const { hit } = this.dragState;
+          const center =
+            hit.kind === "arm"
+              ? state.level.orreryCenter
+              : hit.kind === "epicycle"
+                ? EpicycleSystem.getWorldPos(state, hit.node, true).parentPos
+                : hit.node;
           const dist = Math.hypot(pt.x - center.x, pt.y - center.y);
           if (dist > 14) {
             const rawDeg = (Math.atan2(pt.y - center.y, pt.x - center.x) * 180) / Math.PI;
@@ -1755,6 +1838,8 @@
             let changed = false;
             if (hit.kind === "arm") {
               changed = PlanetaryArmSystem.setArmAngle(state, hit.node, unwrapped);
+            } else if (hit.kind === "epicycle") {
+              changed = EpicycleSystem.setEpicycleAngle(state, hit.node, unwrapped);
             } else if (hit.kind === "spectroscope") {
               changed = SpectroscopeSystem.setAngle(state, unwrapped);
             }
@@ -1778,13 +1863,22 @@
         const hit = findInteractiveNode(pt.x, pt.y);
         if (!hit) return;
 
-        if (hit.kind === "arm" || hit.kind === "spectroscope") {
-          const center = hit.kind === "arm" ? state.level.orreryCenter : hit.node;
-          this.dragState = { hit, center, moved: false, shift: e.shiftKey };
+        if (hit.kind === "arm" || hit.kind === "epicycle" || hit.kind === "spectroscope") {
+          this.dragState = { hit, moved: false, shift: e.shiftKey };
         } else {
           this.rotateHit(hit, e.shiftKey ? -1 : 1);
         }
       });
+
+      dom.canvas.addEventListener("wheel", (e) => {
+        if (!state || state.won) return;
+        const pt = clientToLogical(e.clientX, e.clientY);
+        const hit = findInteractiveNode(pt.x, pt.y);
+        if (hit) {
+          e.preventDefault();
+          this.rotateHit(hit, e.deltaY > 0 ? 1 : -1);
+        }
+      }, { passive: false });
 
       window.addEventListener("pointerup", () => {
         if (!this.dragState) return;
@@ -1918,9 +2012,29 @@
           dom.levelsModal.classList.add("hidden");
           dom.helpModal.classList.add("hidden");
           dom.creditsModal.classList.add("hidden");
-        } else if (e.key === "ArrowLeft" && ProgressionSystem.currentLevelIdx > 0) {
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          this.rotateArmByArrow(-1);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          this.rotateArmByArrow(1);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          if (SpectroscopeSystem.rotate(state, 1)) {
+            OpticsEngine.recompute(state);
+            updateUI();
+            checkVictory();
+          }
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (SpectroscopeSystem.rotate(state, -1)) {
+            OpticsEngine.recompute(state);
+            updateUI();
+            checkVictory();
+          }
+        } else if (e.key === "[" && ProgressionSystem.currentLevelIdx > 0) {
           loadLevel(ProgressionSystem.currentLevelIdx - 1);
-        } else if (e.key === "ArrowRight" && ProgressionSystem.currentLevelIdx < LEVELS.length - 1) {
+        } else if (e.key === "]" && ProgressionSystem.currentLevelIdx < LEVELS.length - 1) {
           loadLevel(ProgressionSystem.currentLevelIdx + 1);
         }
       });
