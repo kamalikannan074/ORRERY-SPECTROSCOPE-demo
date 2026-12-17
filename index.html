@@ -8,6 +8,38 @@
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
+  <!-- Main Menu Screen -->
+  <section id="main-menu" class="main-menu" aria-label="Main Menu">
+    <canvas id="menu-bg-canvas" class="menu-bg-canvas" aria-hidden="true"></canvas>
+    <div class="menu-card">
+      <div class="menu-crest">
+        <img src="./assets/favicon.svg" alt="Orrery Emblem" class="menu-emblem" />
+        <span class="menu-eyebrow">OBSERVATORY ARCHIVE &middot; CATALOG G1287</span>
+      </div>
+      <h1 class="menu-title">ORRERY SPECTROSCOPE</h1>
+      <p class="menu-description">
+        Calibrate an antique brass celestial instrument. Align starlight through rotating
+        spectroscopes, planetary arms, and epicycles to decode absorption lines and engage every elemental lock.
+      </p>
+
+      <div class="menu-buttons">
+        <button id="btn-menu-start" class="btn btn-menu-primary">Start Game</button>
+        <div class="menu-btn-row">
+          <button id="btn-menu-levels" class="btn btn-menu-brass">Level Selection</button>
+          <button id="btn-menu-help" class="btn btn-menu-brass">How to Play</button>
+        </div>
+        <div class="menu-btn-row">
+          <button id="btn-menu-sound" class="btn btn-menu-brass" aria-pressed="true">Sound: ON</button>
+          <button id="btn-menu-credits" class="btn btn-menu-brass">Credits</button>
+        </div>
+      </div>
+
+      <div class="menu-footer-note">
+        <span>HTML5 Canvas &middot; Antique Brass Optical Engine</span>
+      </div>
+    </div>
+  </section>
+
   <div class="app-shell">
     <!-- Top HUD -->
     <header class="hud-bar">
@@ -43,6 +75,8 @@
       </div>
 
       <div class="hud-actions">
+        <button id="btn-menu-home" class="btn btn-brass" title="Return to Main Menu">Menu</button>
+        <button id="btn-hud-sound" class="btn btn-secondary" title="Toggle Sound" aria-pressed="true">Sound: ON</button>
         <button id="btn-prev" class="btn btn-icon" title="Previous Sector (Left Arrow)" aria-label="Previous Sector">&#9664;</button>
         <button id="btn-levels" class="btn btn-secondary" title="Select Sector">Sectors</button>
         <button id="btn-next" class="btn btn-icon" title="Next Sector (Right Arrow)" aria-label="Next Sector">&#9654;</button>
@@ -146,20 +180,40 @@
 
   <!-- Help Modal -->
   <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
-    <div class="modal-card">
+    <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h2 id="help-title">Instrument Manual</h2>
+        <h2 id="help-title">Instrument Manual &mdash; How to Play</h2>
         <button id="btn-close-help" class="btn btn-ghost" aria-label="Close">&times;</button>
       </div>
       <ul class="help-list">
-        <li><strong>Spectroscope:</strong> Rotate the primary collimator (<kbd>Q</kbd>/<kbd>E</kbd> or Spec buttons) to aim the starlight beam.</li>
-        <li><strong>Mirrors &amp; Prisms:</strong> Click to rotate 45° CW (<kbd>Shift+Click</kbd> or <kbd>Right-Click</kbd> for CCW). Prisms split white light into <span class="c-red">Red</span>, <span class="c-green">Green</span>, and <span class="c-blue">Blue</span>.</li>
-        <li><strong>Planetary Arms &amp; Epicycles:</strong> Mechanical arms carry secondary epicycle moons and optics. Step rotatable arms with <kbd>A</kbd>/<kbd>D</kbd>.</li>
-        <li><strong>Tide Cycles:</strong> Gravitational tides rhythmically expand and contract orbital radii.</li>
-        <li><strong>Absorption Spectrum &amp; Element Locks:</strong> Match every target element wavelength simultaneously to lock the sector and earn time/par bonuses.</li>
+        <li><strong>Spectroscope Rotation:</strong> Rotate the primary brass collimator using <kbd>Q</kbd> / <kbd>E</kbd>, the <strong>Spec</strong> buttons, or by clicking the Spectroscope directly on the canvas to aim the starlight beam.</li>
+        <li><strong>Absorption Lines:</strong> Prisms split white starlight into distinct spectral wavelengths (<span class="c-red">656nm Red</span>, <span class="c-green">532nm Green</span>, <span class="c-blue">450nm Blue</span>). Watch the <strong>Absorption Spectrum</strong> bar at the bottom to track matched bands from 0% to 100%.</li>
+        <li><strong>Elemental Locks:</strong> Each planetary sensor is tuned to a specific element (such as <em>H-&alpha;</em>, <em>O-III</em>, <em>Fe-I</em>, <em>Mg-I</em>, or <em>He-I</em>). Direct the matching wavelength into every elemental lock simultaneously to calibrate the sector.</li>
+        <li><strong>Mirrors &amp; Prisms:</strong> Click any rotatable optical node to turn it 45&deg; clockwise (<kbd>Shift+Click</kbd> or <kbd>Right-Click</kbd> for counter-clockwise).</li>
+        <li><strong>Planetary Arms, Epicycles &amp; Tide Cycles:</strong> Step rotatable arms with <kbd>A</kbd> / <kbd>D</kbd>, time moving epicycle moons, and account for gravitational tide cycles that expand and contract orbital radii.</li>
       </ul>
       <div class="modal-actions">
         <button id="btn-start-playing" class="btn btn-primary">Resume Observation</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Credits Modal -->
+  <div id="credits-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="credits-title">Observatory Credits</h2>
+        <button id="btn-close-credits" class="btn btn-ghost" aria-label="Close">&times;</button>
+      </div>
+      <div class="credits-body">
+        <p><strong>Title:</strong> G1287: Orrery Spectroscope</p>
+        <p><strong>Concept &amp; Puzzle Design:</strong> Celestial Optics &amp; Spectroscopy Division</p>
+        <p><strong>Engine &amp; Simulation:</strong> Vanilla HTML5 Canvas, Raycast Optics &amp; Epicycle Mechanics</p>
+        <p><strong>Audio Synthesis:</strong> Procedural Web Audio Brass &amp; Chime Synthesizer</p>
+        <p><strong>Aesthetic:</strong> Antique Brass Astrolabe &amp; Deep-Space Observatory</p>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-close-credits-ok" class="btn btn-primary">Close</button>
       </div>
     </div>
   </div>

@@ -61,7 +61,19 @@
     btnCloseLevels: document.getElementById("btn-close-levels"),
     helpModal: document.getElementById("help-modal"),
     btnCloseHelp: document.getElementById("btn-close-help"),
-    btnStartPlaying: document.getElementById("btn-start-playing")
+    btnStartPlaying: document.getElementById("btn-start-playing"),
+    mainMenu: document.getElementById("main-menu"),
+    menuBgCanvas: document.getElementById("menu-bg-canvas"),
+    btnMenuStart: document.getElementById("btn-menu-start"),
+    btnMenuLevels: document.getElementById("btn-menu-levels"),
+    btnMenuHelp: document.getElementById("btn-menu-help"),
+    btnMenuSound: document.getElementById("btn-menu-sound"),
+    btnMenuCredits: document.getElementById("btn-menu-credits"),
+    btnMenuHome: document.getElementById("btn-menu-home"),
+    btnHudSound: document.getElementById("btn-hud-sound"),
+    creditsModal: document.getElementById("credits-modal"),
+    btnCloseCredits: document.getElementById("btn-close-credits"),
+    btnCloseCreditsOk: document.getElementById("btn-close-credits-ok")
   };
 
   const ctx = dom.canvas.getContext("2d");
@@ -460,11 +472,11 @@
   };
 
   // =========================================================================
-  // 6. TIMER SYSTEM
+  // 6. TIMER & SOUND SYSTEMS
   // =========================================================================
   const TimerSystem = {
     update(state, dt) {
-      if (state.paused || state.won) return;
+      if (state.paused || state.won || isMenuOpen()) return;
       state.elapsedSec += dt;
     },
     format(sec) {
@@ -472,6 +484,150 @@
       const m = Math.floor(whole / 60);
       const s = whole % 60;
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+  };
+
+  const SoundSystem = {
+    enabled: true,
+    ctx: null,
+
+    ensureCtx() {
+      if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+
+    toggle() {
+      this.enabled = !this.enabled;
+      this.syncButtons();
+      if (this.enabled) this.playTone(523.25, 0.08, "sine", 0.06);
+    },
+
+    syncButtons() {
+      const label = this.enabled ? "Sound: ON" : "Sound: OFF";
+      if (dom.btnMenuSound) {
+        dom.btnMenuSound.textContent = label;
+        dom.btnMenuSound.setAttribute("aria-pressed", String(this.enabled));
+      }
+      if (dom.btnHudSound) {
+        dom.btnHudSound.textContent = label;
+        dom.btnHudSound.setAttribute("aria-pressed", String(this.enabled));
+      }
+    },
+
+    playTone(freq, duration, type = "sine", gainVal = 0.07) {
+      if (!this.enabled) return;
+      try {
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      } catch {
+        // Ignore audio errors
+      }
+    },
+
+    playRotate() {
+      this.playTone(340, 0.06, "triangle", 0.05);
+    },
+
+    playVictory() {
+      this.playTone(523.25, 0.22, "sine", 0.08);
+      setTimeout(() => this.playTone(659.25, 0.24, "sine", 0.08), 80);
+      setTimeout(() => this.playTone(783.99, 0.34, "sine", 0.09), 160);
+    }
+  };
+
+  function isMenuOpen() {
+    return dom.mainMenu && !dom.mainMenu.classList.contains("hidden");
+  }
+
+  function openMainMenu() {
+    dom.mainMenu.classList.remove("hidden");
+  }
+
+  function closeMainMenu() {
+    dom.mainMenu.classList.add("hidden");
+  }
+
+  // =========================================================================
+  // MENU ANIMATED CELESTIAL BACKGROUND
+  // =========================================================================
+  const MenuBackgroundSystem = {
+    ctx: dom.menuBgCanvas ? dom.menuBgCanvas.getContext("2d") : null,
+    width: 0,
+    height: 0,
+    dpr: 1,
+
+    resize() {
+      if (!dom.menuBgCanvas) return;
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.width = window.innerWidth;
+      this.height = window.innerHeight;
+      dom.menuBgCanvas.width = Math.floor(this.width * this.dpr);
+      dom.menuBgCanvas.height = Math.floor(this.height * this.dpr);
+    },
+
+    draw(t) {
+      if (!this.ctx || !isMenuOpen()) return;
+      const c = this.ctx;
+      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      c.clearRect(0, 0, this.width, this.height);
+
+      const cx = this.width / 2;
+      const cy = this.height / 2;
+      const minDim = Math.min(this.width, this.height);
+
+      // Subtle stars
+      for (const s of stars) {
+        const sx = (s.x / LOGICAL_W) * this.width;
+        const sy = (s.y / LOGICAL_H) * this.height;
+        const alpha = 0.2 + 0.35 * Math.sin(t * 1.1 + s.phase);
+        c.fillStyle = `rgba(245, 226, 175, ${alpha.toFixed(2)})`;
+        c.beginPath();
+        c.arc(sx, sy, s.r, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Rotating antique brass astrolabe rings
+      const rings = [
+        { r: minDim * 0.24, speed: 0.08, dash: [8, 6], alpha: 0.22 },
+        { r: minDim * 0.35, speed: -0.05, dash: [14, 8], alpha: 0.18 },
+        { r: minDim * 0.46, speed: 0.03, dash: [4, 10], alpha: 0.14 }
+      ];
+
+      for (const ring of rings) {
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(t * ring.speed);
+        c.strokeStyle = `rgba(212, 168, 83, ${ring.alpha})`;
+        c.lineWidth = 1.4;
+        c.setLineDash(ring.dash);
+        c.beginPath();
+        c.arc(0, 0, ring.r, 0, Math.PI * 2);
+        c.stroke();
+
+        // Brass planet marker on ring
+        c.setLineDash([]);
+        c.fillStyle = "rgba(212, 168, 83, 0.55)";
+        c.beginPath();
+        c.arc(ring.r, 0, 4, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
     }
   };
 
@@ -614,6 +770,7 @@
     if (allLocked && !state.won) {
       state.won = true;
       state.lastScore = ProgressionSystem.recordCompletion(state);
+      SoundSystem.playVictory();
       updateUI();
       setTimeout(() => {
         if (state && state.won) showVictoryModal();
@@ -735,6 +892,7 @@
       }
 
       btn.addEventListener("click", () => {
+        closeMainMenu();
         loadLevel(idx);
         dom.levelsModal.classList.add("hidden");
       });
@@ -1155,13 +1313,15 @@
     lastFrameTime = now;
 
     if (state) {
-      if (!state.paused) {
+      if (!state.paused && !isMenuOpen()) {
         animTime += dt;
         TimerSystem.update(state, dt);
         TideCycleSystem.update(state, dt);
         PlanetaryArmSystem.update(state, dt);
         EpicycleSystem.update(state, dt);
       }
+
+      MenuBackgroundSystem.draw(now / 1000);
 
       SpectroscopeSystem.update(state);
       for (const m of state.mirrors) m.displayAngle = shortestAngleStep(m.displayAngle, m.angle);
@@ -1196,6 +1356,7 @@
         hit.node.angle = normalizeDeg(hit.node.angle + dir * 45);
         state.moves += 1;
       }
+      SoundSystem.playRotate();
       OpticsEngine.recompute(state);
       updateUI();
       checkVictory();
@@ -1282,6 +1443,24 @@
         loadLevel(nextIdx);
       });
 
+      // Main Menu & Sound & Credits bindings
+      dom.btnMenuStart.addEventListener("click", () => {
+        closeMainMenu();
+        loadLevel(0);
+      });
+      dom.btnMenuLevels.addEventListener("click", () => {
+        renderLevelsGrid();
+        dom.levelsModal.classList.remove("hidden");
+      });
+      dom.btnMenuHelp.addEventListener("click", () => dom.helpModal.classList.remove("hidden"));
+      dom.btnMenuSound.addEventListener("click", () => SoundSystem.toggle());
+      dom.btnHudSound.addEventListener("click", () => SoundSystem.toggle());
+      dom.btnMenuHome.addEventListener("click", () => openMainMenu());
+
+      dom.btnMenuCredits.addEventListener("click", () => dom.creditsModal.classList.remove("hidden"));
+      dom.btnCloseCredits.addEventListener("click", () => dom.creditsModal.classList.add("hidden"));
+      dom.btnCloseCreditsOk.addEventListener("click", () => dom.creditsModal.classList.add("hidden"));
+
       window.addEventListener("keydown", (e) => {
         if (!state) return;
         const k = e.key.toLowerCase();
@@ -1320,6 +1499,7 @@
         } else if (e.key === "Escape") {
           dom.levelsModal.classList.add("hidden");
           dom.helpModal.classList.add("hidden");
+          dom.creditsModal.classList.add("hidden");
         } else if (e.key === "ArrowLeft" && ProgressionSystem.currentLevelIdx > 0) {
           loadLevel(ProgressionSystem.currentLevelIdx - 1);
         } else if (e.key === "ArrowRight" && ProgressionSystem.currentLevelIdx < LEVELS.length - 1) {
@@ -1330,13 +1510,21 @@
   };
 
   // Boot
-  const ro = new ResizeObserver(() => resizeCanvas());
+  const ro = new ResizeObserver(() => {
+    resizeCanvas();
+    MenuBackgroundSystem.resize();
+  });
   ro.observe(dom.canvasContainer);
-  window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("resize", () => {
+    resizeCanvas();
+    MenuBackgroundSystem.resize();
+  });
 
   ProgressionSystem.loadStorage();
+  SoundSystem.syncButtons();
   InputController.bind();
   resizeCanvas();
+  MenuBackgroundSystem.resize();
   loadLevel(0);
   requestAnimationFrame(loop);
 })();
