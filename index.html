@@ -29,15 +29,24 @@
           <span id="hud-locks" class="stat-value">0 / 1</span>
         </div>
         <div class="stat-pill">
+          <span class="stat-label">TIMER</span>
+          <span id="hud-timer" class="stat-value">00:00</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">SCORE</span>
+          <span id="hud-score" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
           <span class="stat-label">MOVES</span>
           <span id="hud-moves" class="stat-value">0</span>
         </div>
       </div>
 
       <div class="hud-actions">
-        <button id="btn-prev" class="btn btn-icon" title="Previous Sector" aria-label="Previous Sector">&#9664;</button>
+        <button id="btn-prev" class="btn btn-icon" title="Previous Sector (Left Arrow)" aria-label="Previous Sector">&#9664;</button>
         <button id="btn-levels" class="btn btn-secondary" title="Select Sector">Sectors</button>
-        <button id="btn-next" class="btn btn-icon" title="Next Sector" aria-label="Next Sector">&#9654;</button>
+        <button id="btn-next" class="btn btn-icon" title="Next Sector (Right Arrow)" aria-label="Next Sector">&#9654;</button>
+        <button id="btn-pause" class="btn btn-secondary" title="Pause / Resume Motion (Space)">Pause</button>
         <button id="btn-reset" class="btn btn-secondary" title="Reset Sector (R)">Reset</button>
         <button id="btn-help" class="btn btn-ghost" title="How to Play">?</button>
       </div>
@@ -50,10 +59,27 @@
           <span id="level-name" class="level-name">Loading Sector...</span>
           <span id="level-subtitle" class="level-subtitle">Calibrating optical array</span>
         </div>
-        <div id="orbit-controls" class="orbit-controls hidden">
-          <button id="btn-orbit-ccw" class="btn btn-orbit" title="Rotate Orbital Ring CCW">&#8634; Orbit</button>
-          <span id="orbit-phase" class="orbit-phase">Phase 0°</span>
-          <button id="btn-orbit-cw" class="btn btn-orbit" title="Rotate Orbital Ring CW">Orbit &#8635;</button>
+
+        <div class="mechanism-controls">
+          <div id="spectro-controls" class="control-group">
+            <button id="btn-spec-ccw" class="btn btn-brass" title="Rotate Spectroscope CCW (Q)">&#8634; Spec</button>
+            <span id="spec-angle" class="phase-readout">0°</span>
+            <button id="btn-spec-cw" class="btn btn-brass" title="Rotate Spectroscope CW (E)">Spec &#8635;</button>
+          </div>
+
+          <div id="arm-controls" class="control-group hidden">
+            <button id="btn-arm-ccw" class="btn btn-brass" title="Step Planetary Arm CCW (A)">&#8634; Arm</button>
+            <span id="arm-angle" class="phase-readout">0°</span>
+            <button id="btn-arm-cw" class="btn btn-brass" title="Step Planetary Arm CW (D)">Arm &#8635;</button>
+          </div>
+
+          <div id="tide-indicator" class="tide-pill hidden" title="Gravitational Tide Cycle">
+            <span class="tide-label">TIDE</span>
+            <div class="tide-bar-track">
+              <div id="tide-bar-fill" class="tide-bar-fill"></div>
+            </div>
+            <span id="tide-value" class="tide-value">1.00x</span>
+          </div>
         </div>
       </div>
 
@@ -61,15 +87,19 @@
         <canvas id="game-canvas" aria-label="G1287 Orrery Spectroscope Puzzle Board"></canvas>
       </div>
 
-      <!-- Bottom Spectroscope Readout & Controls -->
+      <!-- Bottom Absorption Spectrum & Element Locks -->
       <footer class="spectro-bar">
         <div class="spectro-readout">
-          <span class="spectro-label">SPECTRAL TARGETS</span>
+          <span class="spectro-label">ABSORPTION SPECTRUM</span>
+          <div id="spectrum-bar" class="spectrum-bar" aria-label="Absorption Spectrum Match"></div>
+          <span id="spectrum-match-pct" class="spectrum-pct">0%</span>
           <div id="sensor-chips" class="sensor-chips"></div>
         </div>
         <div class="controls-hint">
-          <span><kbd>Click</kbd> Rotate CW</span>
-          <span><kbd>Right-Click</kbd> / <kbd>Shift+Click</kbd> Rotate CCW</span>
+          <span><kbd>Click</kbd> Rotate Node</span>
+          <span><kbd>Q</kbd>/<kbd>E</kbd> Spectroscope</span>
+          <span><kbd>A</kbd>/<kbd>D</kbd> Arm</span>
+          <span><kbd>Space</kbd> Pause</span>
           <span><kbd>R</kbd> Reset</span>
         </div>
       </footer>
@@ -79,17 +109,21 @@
   <!-- Victory Overlay -->
   <div id="victory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
     <div class="modal-card">
-      <div class="modal-badge">SPECTRAL LOCK ACHIEVED</div>
+      <div class="modal-badge">ELEMENT LOCKS ENGAGED</div>
       <h2 id="victory-title">Sector Calibrated</h2>
-      <p id="victory-desc" class="modal-desc">All planetary spectroscopes are receiving target wavelengths.</p>
-      <div class="modal-metrics">
+      <p id="victory-desc" class="modal-desc">Absorption spectrum matched and all element locks engaged.</p>
+      <div class="modal-metrics modal-metrics-3">
         <div class="metric">
-          <span class="metric-label">Moves</span>
-          <span id="victory-moves" class="metric-value">0</span>
+          <span class="metric-label">Score</span>
+          <span id="victory-score" class="metric-value">0</span>
         </div>
         <div class="metric">
-          <span class="metric-label">Par</span>
-          <span id="victory-par" class="metric-value">0</span>
+          <span class="metric-label">Moves / Par</span>
+          <span id="victory-moves" class="metric-value">0 / 0</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Time</span>
+          <span id="victory-time" class="metric-value">00:00</span>
         </div>
       </div>
       <div class="modal-actions">
@@ -118,12 +152,11 @@
         <button id="btn-close-help" class="btn btn-ghost" aria-label="Close">&times;</button>
       </div>
       <ul class="help-list">
-        <li><strong>Emitter (Star):</strong> Projects a coherent light beam into the orrery.</li>
-        <li><strong>Mirrors:</strong> Click to rotate in 45° steps and reflect beams around dark moons.</li>
-        <li><strong>Prisms:</strong> Split white light into <span class="c-red">Red</span>, <span class="c-green">Green</span>, and <span class="c-blue">Blue</span> spectral beams.</li>
-        <li><strong>Spectral Filters:</strong> Pass only their matching wavelength color.</li>
-        <li><strong>Orbital Ring:</strong> In sectors with orbiting moons, use the Orbit buttons to shift the ring phase.</li>
-        <li><strong>Receivers:</strong> Illuminate every planetary receiver with its required spectral color simultaneously to lock the sector.</li>
+        <li><strong>Spectroscope:</strong> Rotate the primary collimator (<kbd>Q</kbd>/<kbd>E</kbd> or Spec buttons) to aim the starlight beam.</li>
+        <li><strong>Mirrors &amp; Prisms:</strong> Click to rotate 45° CW (<kbd>Shift+Click</kbd> or <kbd>Right-Click</kbd> for CCW). Prisms split white light into <span class="c-red">Red</span>, <span class="c-green">Green</span>, and <span class="c-blue">Blue</span>.</li>
+        <li><strong>Planetary Arms &amp; Epicycles:</strong> Mechanical arms carry secondary epicycle moons and optics. Step rotatable arms with <kbd>A</kbd>/<kbd>D</kbd>.</li>
+        <li><strong>Tide Cycles:</strong> Gravitational tides rhythmically expand and contract orbital radii.</li>
+        <li><strong>Absorption Spectrum &amp; Element Locks:</strong> Match every target element wavelength simultaneously to lock the sector and earn time/par bonuses.</li>
       </ul>
       <div class="modal-actions">
         <button id="btn-start-playing" class="btn btn-primary">Resume Observation</button>

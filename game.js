@@ -6,8 +6,8 @@
   const MIRROR_HALF_LEN = 28;
   const PRISM_RADIUS = 24;
   const FILTER_RADIUS = 20;
-  const RECEIVER_RADIUS = 25;
-  const EMITTER_RADIUS = 24;
+  const LOCK_RADIUS = 25;
+  const SPECTRO_RADIUS = 24;
   const MAX_BOUNCES = 16;
   const MAX_RAYS = 48;
 
@@ -21,50 +21,58 @@
   const LEVELS = window.ORRERY_LEVELS || [];
 
   // DOM References
-  const canvas = document.getElementById("game-canvas");
-  const ctx = canvas.getContext("2d");
-  const canvasContainer = document.getElementById("canvas-container");
+  const dom = {
+    canvas: document.getElementById("game-canvas"),
+    canvasContainer: document.getElementById("canvas-container"),
+    hudLevel: document.getElementById("hud-level"),
+    hudLocks: document.getElementById("hud-locks"),
+    hudTimer: document.getElementById("hud-timer"),
+    hudScore: document.getElementById("hud-score"),
+    hudMoves: document.getElementById("hud-moves"),
+    levelName: document.getElementById("level-name"),
+    levelSubtitle: document.getElementById("level-subtitle"),
+    specAngle: document.getElementById("spec-angle"),
+    armControls: document.getElementById("arm-controls"),
+    armAngle: document.getElementById("arm-angle"),
+    tideIndicator: document.getElementById("tide-indicator"),
+    tideBarFill: document.getElementById("tide-bar-fill"),
+    tideValue: document.getElementById("tide-value"),
+    spectrumBar: document.getElementById("spectrum-bar"),
+    spectrumPct: document.getElementById("spectrum-match-pct"),
+    sensorChips: document.getElementById("sensor-chips"),
+    btnPrev: document.getElementById("btn-prev"),
+    btnNext: document.getElementById("btn-next"),
+    btnPause: document.getElementById("btn-pause"),
+    btnReset: document.getElementById("btn-reset"),
+    btnLevels: document.getElementById("btn-levels"),
+    btnHelp: document.getElementById("btn-help"),
+    btnSpecCcw: document.getElementById("btn-spec-ccw"),
+    btnSpecCw: document.getElementById("btn-spec-cw"),
+    btnArmCcw: document.getElementById("btn-arm-ccw"),
+    btnArmCw: document.getElementById("btn-arm-cw"),
+    victoryModal: document.getElementById("victory-modal"),
+    victoryScore: document.getElementById("victory-score"),
+    victoryMoves: document.getElementById("victory-moves"),
+    victoryTime: document.getElementById("victory-time"),
+    btnReplay: document.getElementById("btn-replay"),
+    btnNextSector: document.getElementById("btn-next-sector"),
+    levelsModal: document.getElementById("levels-modal"),
+    levelsGrid: document.getElementById("levels-grid"),
+    btnCloseLevels: document.getElementById("btn-close-levels"),
+    helpModal: document.getElementById("help-modal"),
+    btnCloseHelp: document.getElementById("btn-close-help"),
+    btnStartPlaying: document.getElementById("btn-start-playing")
+  };
 
-  const hudLevel = document.getElementById("hud-level");
-  const hudLocks = document.getElementById("hud-locks");
-  const hudMoves = document.getElementById("hud-moves");
-  const levelNameEl = document.getElementById("level-name");
-  const levelSubtitleEl = document.getElementById("level-subtitle");
-  const sensorChipsEl = document.getElementById("sensor-chips");
+  const ctx = dom.canvas.getContext("2d");
 
-  const orbitControlsEl = document.getElementById("orbit-controls");
-  const orbitPhaseEl = document.getElementById("orbit-phase");
-  const btnOrbitCcw = document.getElementById("btn-orbit-ccw");
-  const btnOrbitCw = document.getElementById("btn-orbit-cw");
-
-  const btnPrev = document.getElementById("btn-prev");
-  const btnNext = document.getElementById("btn-next");
-  const btnReset = document.getElementById("btn-reset");
-  const btnLevels = document.getElementById("btn-levels");
-  const btnHelp = document.getElementById("btn-help");
-
-  const victoryModal = document.getElementById("victory-modal");
-  const victoryMovesEl = document.getElementById("victory-moves");
-  const victoryParEl = document.getElementById("victory-par");
-  const btnReplay = document.getElementById("btn-replay");
-  const btnNextSector = document.getElementById("btn-next-sector");
-
-  const levelsModal = document.getElementById("levels-modal");
-  const levelsGrid = document.getElementById("levels-grid");
-  const btnCloseLevels = document.getElementById("btn-close-levels");
-
-  const helpModal = document.getElementById("help-modal");
-  const btnCloseHelp = document.getElementById("btn-close-help");
-  const btnStartPlaying = document.getElementById("btn-start-playing");
-
-  // State
-  let currentLevelIdx = 0;
-  let state = null;
-  let solvedLevels = new Set();
-  let hoveredNode = null;
-  let viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
-  let animTime = 0;
-  let lastFrameTime = performance.now();
+  // Math Helpers
+  const degToRad = (deg) => (deg * Math.PI) / 180;
+  const normalizeDeg = (deg) => ((deg % 360) + 360) % 360;
+  const shortestAngleStep = (current, target) => {
+    const diff = ((target - current + 540) % 360) - 180;
+    return current + diff * 0.28;
+  };
 
   // Deterministic starfield
   const stars = Array.from({ length: 110 }, (_, i) => {
@@ -79,386 +87,631 @@
     };
   });
 
-  function loadProgress() {
-    try {
-      const saved = localStorage.getItem("g1287_solved");
-      if (saved) {
-        const arr = JSON.parse(saved);
-        if (Array.isArray(arr)) solvedLevels = new Set(arr);
+  // =========================================================================
+  // 1. TIDE CYCLE SYSTEM
+  // =========================================================================
+  const TideCycleSystem = {
+    update(state, dt) {
+      const cfg = state.level.tideCycles;
+      if (!cfg || !cfg.enabled) return;
+      state.tideTime += dt;
+    },
+    getNormalized(state) {
+      const cfg = state.level.tideCycles;
+      if (!cfg || !cfg.enabled) return 0.5;
+      const omega = (Math.PI * 2) / (cfg.periodSec || 10);
+      return 0.5 + 0.5 * Math.sin(state.tideTime * omega + (cfg.phaseOffset || 0));
+    },
+    getScale(state) {
+      const cfg = state.level.tideCycles;
+      if (!cfg || !cfg.enabled) return 1;
+      const t = this.getNormalized(state);
+      return cfg.minScale + (cfg.maxScale - cfg.minScale) * t;
+    }
+  };
+
+  // =========================================================================
+  // 2. PLANETARY ARM SYSTEM
+  // =========================================================================
+  const PlanetaryArmSystem = {
+    update(state, dt) {
+      for (const arm of state.planetaryArms) {
+        if (arm.speedDegPerSec) {
+          arm.angle = normalizeDeg(arm.angle + arm.speedDegPerSec * dt);
+          arm.displayAngle = arm.angle;
+        } else {
+          arm.displayAngle = shortestAngleStep(arm.displayAngle, arm.angle);
+        }
       }
-    } catch {
-      // Ignore storage errors in restricted contexts
+    },
+    stepFirstRotatable(state, dir) {
+      const arm = state.planetaryArms.find((a) => a.rotatable);
+      if (!arm || state.won) return false;
+      arm.angle = normalizeDeg(arm.angle + dir * (arm.stepDeg || 45));
+      state.moves += 1;
+      return true;
+    },
+    getEffectiveRadius(state, arm) {
+      const tideScale = arm.tidal ? TideCycleSystem.getScale(state) : 1;
+      return arm.radius * tideScale;
+    },
+    getWorldPos(state, arm, useDisplay = false) {
+      const c = state.level.orreryCenter;
+      const r = this.getEffectiveRadius(state, arm);
+      const rad = degToRad(useDisplay ? arm.displayAngle : arm.angle);
+      return {
+        x: c.x + Math.cos(rad) * r,
+        y: c.y + Math.sin(rad) * r
+      };
     }
-  }
+  };
 
-  function saveProgress() {
-    try {
-      localStorage.setItem("g1287_solved", JSON.stringify([...solvedLevels]));
-    } catch {
-      // Ignore storage errors
+  // =========================================================================
+  // 3. EPICYCLE SYSTEM
+  // =========================================================================
+  const EpicycleSystem = {
+    update(state, dt) {
+      for (const epi of state.epicycles) {
+        if (epi.speedDegPerSec) {
+          epi.angle = normalizeDeg(epi.angle + epi.speedDegPerSec * dt);
+          epi.displayAngle = epi.angle;
+        } else {
+          epi.displayAngle = shortestAngleStep(epi.displayAngle, epi.angle);
+        }
+      }
+    },
+    getWorldPos(state, epi, useDisplay = false) {
+      const parent = state.planetaryArms.find((a) => a.id === epi.parentArmId);
+      const base = parent
+        ? PlanetaryArmSystem.getWorldPos(state, parent, useDisplay)
+        : state.level.orreryCenter;
+      const rad = degToRad(useDisplay ? epi.displayAngle : epi.angle);
+      return {
+        x: base.x + Math.cos(rad) * epi.radius,
+        y: base.y + Math.sin(rad) * epi.radius,
+        parentPos: base
+      };
     }
-  }
+  };
 
-  function degToRad(deg) {
-    return (deg * Math.PI) / 180;
-  }
+  // =========================================================================
+  // 4. SPECTROSCOPE SYSTEM
+  // =========================================================================
+  const SpectroscopeSystem = {
+    rotate(state, dir) {
+      const spec = state.spectroscope;
+      if (!spec || !spec.rotatable || state.won) return false;
+      spec.angle = normalizeDeg(spec.angle + dir * (spec.stepDeg || 45));
+      state.moves += 1;
+      return true;
+    },
+    update(state) {
+      state.spectroscope.displayAngle = shortestAngleStep(
+        state.spectroscope.displayAngle,
+        state.spectroscope.angle
+      );
+    },
+    draw(ctx, state) {
+      const spec = state.spectroscope;
+      const cInfo = COLOR_MAP[spec.color] || COLOR_MAP.white;
+      ctx.save();
+      ctx.translate(spec.x, spec.y);
+      ctx.rotate(degToRad(spec.displayAngle));
 
-  function normalizeDeg(deg) {
-    return ((deg % 360) + 360) % 360;
-  }
+      const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, SPECTRO_RADIUS + 14);
+      halo.addColorStop(0, cInfo.hex);
+      halo.addColorStop(0.5, cInfo.glow);
+      halo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, SPECTRO_RADIUS + 14, 0, Math.PI * 2);
+      ctx.fill();
 
-  function shortestAngleStep(current, target) {
-    let diff = ((target - current + 540) % 360) - 180;
-    return current + diff * 0.28;
-  }
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#d4a853";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, SPECTRO_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Collimator barrel
+      ctx.fillStyle = cInfo.hex;
+      ctx.beginPath();
+      ctx.moveTo(SPECTRO_RADIUS - 4, -6);
+      ctx.lineTo(SPECTRO_RADIUS + 8, 0);
+      ctx.lineTo(SPECTRO_RADIUS - 4, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+  };
+
+  // =========================================================================
+  // 5. OPTICS ENGINE & ABSORPTION SPECTRUM MATCHER
+  // =========================================================================
+  const OpticsEngine = {
+    intersectRaySegment(ox, oy, dx, dy, x1, y1, x2, y2) {
+      const sx = x2 - x1;
+      const sy = y2 - y1;
+      const denom = dx * sy - dy * sx;
+      if (Math.abs(denom) < 1e-6) return null;
+
+      const qpx = x1 - ox;
+      const qpy = y1 - oy;
+      const t = (qpx * sy - qpy * sx) / denom;
+      const u = (qpx * dy - qpy * dx) / denom;
+
+      if (t > 0.5 && u >= 0 && u <= 1) {
+        return { t, x: ox + dx * t, y: oy + dy * t };
+      }
+      return null;
+    },
+
+    intersectRayCircle(ox, oy, dx, dy, cx, cy, r) {
+      const fx = ox - cx;
+      const fy = oy - cy;
+      const b = 2 * (fx * dx + fy * dy);
+      const c = fx * fx + fy * fy - r * r;
+      const disc = b * b - 4 * c;
+      if (disc < 0) return null;
+
+      const sqrtDisc = Math.sqrt(disc);
+      const t1 = (-b - sqrtDisc) / 2;
+      const t2 = (-b + sqrtDisc) / 2;
+
+      if (t1 > 0.5) return { t: t1, x: ox + dx * t1, y: oy + dy * t1 };
+      if (t2 > 0.5) return { t: t2, x: ox + dx * t2, y: oy + dy * t2 };
+      return null;
+    },
+
+    collectDynamicBlockers(state) {
+      const list = [...state.blockers];
+      for (const arm of state.planetaryArms) {
+        if (arm.mount && arm.mount.type === "blocker") {
+          const pos = PlanetaryArmSystem.getWorldPos(state, arm, false);
+          list.push({ x: pos.x, y: pos.y, radius: arm.mount.radius });
+        }
+      }
+      for (const epi of state.epicycles) {
+        if (epi.body && epi.body.type === "blocker") {
+          const pos = EpicycleSystem.getWorldPos(state, epi, false);
+          list.push({ x: pos.x, y: pos.y, radius: epi.body.radius });
+        }
+      }
+      return list;
+    },
+
+    recompute(state) {
+      state.beams = [];
+      state.sparks = [];
+      for (const lock of state.elementLocks) lock.locked = false;
+
+      const blockers = this.collectDynamicBlockers(state);
+      const spec = state.spectroscope;
+      const rad = degToRad(spec.angle);
+      const dx = Math.cos(rad);
+      const dy = Math.sin(rad);
+
+      const queue = [{
+        ox: spec.x + dx * (SPECTRO_RADIUS + 2),
+        oy: spec.y + dy * (SPECTRO_RADIUS + 2),
+        dx,
+        dy,
+        color: spec.color,
+        bounces: 0,
+        ignoreId: "spectroscope"
+      }];
+
+      let rayCount = 0;
+      while (queue.length > 0 && rayCount < MAX_RAYS) {
+        const ray = queue.shift();
+        rayCount++;
+
+        let bestHit = null;
+
+        for (const m of state.mirrors) {
+          if (ray.ignoreId === m.id) continue;
+          const mRad = degToRad(m.angle);
+          const tx = Math.cos(mRad) * MIRROR_HALF_LEN;
+          const ty = Math.sin(mRad) * MIRROR_HALF_LEN;
+          const hit = this.intersectRaySegment(
+            ray.ox, ray.oy, ray.dx, ray.dy,
+            m.x - tx, m.y - ty, m.x + tx, m.y + ty
+          );
+          if (hit && (!bestHit || hit.t < bestHit.t)) {
+            bestHit = { ...hit, type: "mirror", obj: m };
+          }
+        }
+
+        for (const p of state.prisms) {
+          if (ray.ignoreId === p.id) continue;
+          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, p.x, p.y, PRISM_RADIUS);
+          if (hit && (!bestHit || hit.t < bestHit.t)) {
+            bestHit = { ...hit, type: "prism", obj: p };
+          }
+        }
+
+        for (const f of state.filters) {
+          if (ray.ignoreId === f.id) continue;
+          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, f.x, f.y, FILTER_RADIUS);
+          if (hit && (!bestHit || hit.t < bestHit.t)) {
+            bestHit = { ...hit, type: "filter", obj: f };
+          }
+        }
+
+        for (const b of blockers) {
+          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, b.x, b.y, b.radius);
+          if (hit && (!bestHit || hit.t < bestHit.t)) {
+            bestHit = { ...hit, type: "blocker", obj: b };
+          }
+        }
+
+        for (const lock of state.elementLocks) {
+          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, lock.x, lock.y, LOCK_RADIUS);
+          if (hit && (!bestHit || hit.t < bestHit.t)) {
+            bestHit = { ...hit, type: "lock", obj: lock };
+          }
+        }
+
+        if (!bestHit) {
+          state.beams.push({
+            x1: ray.ox,
+            y1: ray.oy,
+            x2: ray.ox + ray.dx * 1400,
+            y2: ray.oy + ray.dy * 1400,
+            color: ray.color
+          });
+          continue;
+        }
+
+        state.beams.push({
+          x1: ray.ox,
+          y1: ray.oy,
+          x2: bestHit.x,
+          y2: bestHit.y,
+          color: ray.color
+        });
+        state.sparks.push({ x: bestHit.x, y: bestHit.y, color: ray.color });
+
+        if (ray.bounces >= MAX_BOUNCES) continue;
+
+        if (bestHit.type === "mirror") {
+          const m = bestHit.obj;
+          const mRad = degToRad(m.angle);
+          const nx = -Math.sin(mRad);
+          const ny = Math.cos(mRad);
+          const dot = ray.dx * nx + ray.dy * ny;
+          const rx = ray.dx - 2 * dot * nx;
+          const ry = ray.dy - 2 * dot * ny;
+          queue.push({
+            ox: bestHit.x + rx * 0.6,
+            oy: bestHit.y + ry * 0.6,
+            dx: rx,
+            dy: ry,
+            color: ray.color,
+            bounces: ray.bounces + 1,
+            ignoreId: m.id
+          });
+        } else if (bestHit.type === "prism") {
+          const p = bestHit.obj;
+          const dispersions = [
+            { color: "red", offset: -45 },
+            { color: "green", offset: 0 },
+            { color: "blue", offset: 45 }
+          ];
+          for (const d of dispersions) {
+            if (ray.color === "white" || ray.color === d.color) {
+              const outRad = degToRad(p.angle + d.offset);
+              const rx = Math.cos(outRad);
+              const ry = Math.sin(outRad);
+              queue.push({
+                ox: p.x + rx * (PRISM_RADIUS + 1),
+                oy: p.y + ry * (PRISM_RADIUS + 1),
+                dx: rx,
+                dy: ry,
+                color: d.color,
+                bounces: ray.bounces + 1,
+                ignoreId: p.id
+              });
+            }
+          }
+        } else if (bestHit.type === "filter") {
+          const f = bestHit.obj;
+          if (ray.color === "white" || ray.color === f.color) {
+            queue.push({
+              ox: f.x + ray.dx * (FILTER_RADIUS + 1),
+              oy: f.y + ray.dy * (FILTER_RADIUS + 1),
+              dx: ray.dx,
+              dy: ray.dy,
+              color: f.color,
+              bounces: ray.bounces + 1,
+              ignoreId: f.id
+            });
+          }
+        } else if (bestHit.type === "lock") {
+          const lock = bestHit.obj;
+          if (ray.color === lock.color) {
+            lock.locked = true;
+          }
+        }
+      }
+
+      return SpectrumMatcher.evaluate(state);
+    }
+  };
+
+  const SpectrumMatcher = {
+    evaluate(state) {
+      const bands = state.level.absorptionSpectrum?.bands || [];
+      const lockedColors = new Set(
+        state.elementLocks.filter((l) => l.locked).map((l) => l.color)
+      );
+      const matchedCount = bands.filter((b) => lockedColors.has(b)).length;
+      const matchPct = bands.length > 0 ? Math.round((matchedCount / bands.length) * 100) : 0;
+      const allLocksEngaged =
+        state.elementLocks.length > 0 && state.elementLocks.every((l) => l.locked);
+
+      state.spectrumMatchPct = matchPct;
+      state.matchedBands = lockedColors;
+      return allLocksEngaged && matchPct === 100;
+    }
+  };
+
+  // =========================================================================
+  // 6. TIMER SYSTEM
+  // =========================================================================
+  const TimerSystem = {
+    update(state, dt) {
+      if (state.paused || state.won) return;
+      state.elapsedSec += dt;
+    },
+    format(sec) {
+      const whole = Math.max(0, Math.floor(sec));
+      const m = Math.floor(whole / 60);
+      const s = whole % 60;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+  };
+
+  // =========================================================================
+  // 7. SCORING & LEVEL PROGRESSION SYSTEM
+  // =========================================================================
+  const ScoringSystem = {
+    calculateLevelScore(state) {
+      const base = state.level.baseScore || 1000;
+      const extraMoves = Math.max(0, state.moves - state.level.par);
+      const movePenalty = extraMoves * 75;
+      const timeRemaining = Math.max(0, (state.level.timeLimitSec || 120) - state.elapsedSec);
+      const timeBonus = Math.round(timeRemaining * 4);
+      return Math.max(250, base - movePenalty + timeBonus);
+    }
+  };
+
+  const ProgressionSystem = {
+    solved: new Set(),
+    bestScores: {},
+    totalScore: 0,
+    currentLevelIdx: 0,
+
+    loadStorage() {
+      try {
+        const raw = localStorage.getItem("g1287_progress_v2");
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (Array.isArray(data.solved)) this.solved = new Set(data.solved);
+        if (data.bestScores && typeof data.bestScores === "object") {
+          this.bestScores = data.bestScores;
+          this.recomputeTotal();
+        }
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
+    },
+
+    saveStorage() {
+      try {
+        localStorage.setItem(
+          "g1287_progress_v2",
+          JSON.stringify({
+            solved: [...this.solved],
+            bestScores: this.bestScores
+          })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    },
+
+    recomputeTotal() {
+      this.totalScore = Object.values(this.bestScores).reduce((sum, v) => sum + v, 0);
+    },
+
+    recordCompletion(state) {
+      const score = ScoringSystem.calculateLevelScore(state);
+      const id = state.level.id;
+      this.solved.add(id);
+      if (!this.bestScores[id] || score > this.bestScores[id]) {
+        this.bestScores[id] = score;
+      }
+      this.recomputeTotal();
+      this.saveStorage();
+      return score;
+    }
+  };
+
+  // =========================================================================
+  // GAME STATE & LIFECYCLE
+  // =========================================================================
+  let state = null;
+  let hoveredNode = null;
+  let viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+  let animTime = 0;
+  let lastFrameTime = performance.now();
 
   function loadLevel(index) {
     if (!LEVELS.length) return;
-    currentLevelIdx = Math.max(0, Math.min(index, LEVELS.length - 1));
-    const lvl = LEVELS[currentLevelIdx];
+    ProgressionSystem.currentLevelIdx = Math.max(0, Math.min(index, LEVELS.length - 1));
+    const lvl = LEVELS[ProgressionSystem.currentLevelIdx];
 
     state = {
       level: lvl,
       moves: 0,
+      elapsedSec: 0,
+      tideTime: 0,
+      paused: false,
       won: false,
-      orbitPhase: lvl.orbitRing ? lvl.orbitRing.initialPhase : 0,
-      displayOrbitPhase: lvl.orbitRing ? lvl.orbitRing.initialPhase : 0,
-      mirrors: lvl.mirrors.map((m, i) => ({
+      lastScore: 0,
+      spectrumMatchPct: 0,
+      matchedBands: new Set(),
+      spectroscope: { ...lvl.spectroscope, displayAngle: lvl.spectroscope.angle },
+      planetaryArms: (lvl.planetaryArms || []).map((a) => ({
+        ...a,
+        displayAngle: a.angle
+      })),
+      epicycles: (lvl.epicycles || []).map((e) => ({
+        ...e,
+        displayAngle: e.angle
+      })),
+      mirrors: (lvl.mirrors || []).map((m, i) => ({
         ...m,
         id: `mirror-${i}`,
         displayAngle: m.angle
       })),
-      prisms: lvl.prisms.map((p, i) => ({
+      prisms: (lvl.prisms || []).map((p, i) => ({
         ...p,
         id: `prism-${i}`,
         displayAngle: p.angle
       })),
-      filters: lvl.filters.map((f, i) => ({
+      filters: (lvl.filters || []).map((f, i) => ({
         ...f,
         id: `filter-${i}`
       })),
-      blockers: lvl.blockers.map((b, i) => ({
+      blockers: (lvl.blockers || []).map((b, i) => ({
         ...b,
         id: `blocker-${i}`
       })),
-      receivers: lvl.receivers.map((r, i) => ({
-        ...r,
-        id: `receiver-${i}`,
+      elementLocks: (lvl.elementLocks || []).map((l) => ({
+        ...l,
         locked: false
       })),
       beams: [],
       sparks: []
     };
 
-    hideModal(victoryModal);
-    recomputeBeams();
+    dom.victoryModal.classList.add("hidden");
+    OpticsEngine.recompute(state);
     updateUI();
   }
 
-  function getOrbitMoons() {
-    const ring = state.level.orbitRing;
-    if (!ring) return [];
-    const center = state.level.orreryCenter;
-    return ring.moons.map((m, i) => {
-      const theta = degToRad(state.orbitPhase + m.relAngle);
-      return {
-        id: `orbit-moon-${i}`,
-        x: center.x + Math.cos(theta) * ring.radius,
-        y: center.y + Math.sin(theta) * ring.radius,
-        radius: m.radius,
-        label: m.label
-      };
-    });
-  }
-
-  function getDisplayOrbitMoons() {
-    const ring = state.level.orbitRing;
-    if (!ring) return [];
-    const center = state.level.orreryCenter;
-    return ring.moons.map((m, i) => {
-      const theta = degToRad(state.displayOrbitPhase + m.relAngle);
-      return {
-        id: `orbit-moon-${i}`,
-        x: center.x + Math.cos(theta) * ring.radius,
-        y: center.y + Math.sin(theta) * ring.radius,
-        radius: m.radius,
-        label: m.label
-      };
-    });
-  }
-
-  // Ray-Segment Intersection (for Mirrors)
-  function intersectRaySegment(ox, oy, dx, dy, x1, y1, x2, y2) {
-    const sx = x2 - x1;
-    const sy = y2 - y1;
-    const denom = dx * sy - dy * sx;
-    if (Math.abs(denom) < 1e-6) return null;
-
-    const qpx = x1 - ox;
-    const qpy = y1 - oy;
-    const t = (qpx * sy - qpy * sx) / denom;
-    const u = (qpx * dy - qpy * dx) / denom;
-
-    if (t > 0.5 && u >= 0 && u <= 1) {
-      return { t, x: ox + dx * t, y: oy + dy * t };
-    }
-    return null;
-  }
-
-  // Ray-Circle Intersection
-  function intersectRayCircle(ox, oy, dx, dy, cx, cy, r) {
-    const fx = ox - cx;
-    const fy = oy - cy;
-    const b = 2 * (fx * dx + fy * dy);
-    const c = fx * fx + fy * fy - r * r;
-    const disc = b * b - 4 * c;
-    if (disc < 0) return null;
-
-    const sqrtDisc = Math.sqrt(disc);
-    const t1 = (-b - sqrtDisc) / 2;
-    const t2 = (-b + sqrtDisc) / 2;
-
-    if (t1 > 0.5) return { t: t1, x: ox + dx * t1, y: oy + dy * t1 };
-    if (t2 > 0.5) return { t: t2, x: ox + dx * t2, y: oy + dy * t2 };
-    return null;
-  }
-
-  function recomputeBeams() {
-    state.beams = [];
-    state.sparks = [];
-    for (const r of state.receivers) r.locked = false;
-
-    const orbitMoons = getOrbitMoons();
-    const queue = [];
-
-    for (const em of state.level.emitters) {
-      const rad = degToRad(em.angle);
-      const dx = Math.cos(rad);
-      const dy = Math.sin(rad);
-      queue.push({
-        ox: em.x + dx * (EMITTER_RADIUS + 2),
-        oy: em.y + dy * (EMITTER_RADIUS + 2),
-        dx,
-        dy,
-        color: em.color,
-        bounces: 0,
-        ignoreId: null
-      });
-    }
-
-    let rayCount = 0;
-    while (queue.length > 0 && rayCount < MAX_RAYS) {
-      const ray = queue.shift();
-      rayCount++;
-
-      let bestHit = null;
-
-      // Check mirrors
-      for (const m of state.mirrors) {
-        if (ray.ignoreId === m.id) continue;
-        const rad = degToRad(m.angle);
-        const tx = Math.cos(rad) * MIRROR_HALF_LEN;
-        const ty = Math.sin(rad) * MIRROR_HALF_LEN;
-        const hit = intersectRaySegment(
-          ray.ox, ray.oy, ray.dx, ray.dy,
-          m.x - tx, m.y - ty, m.x + tx, m.y + ty
-        );
-        if (hit && (!bestHit || hit.t < bestHit.t)) {
-          bestHit = { ...hit, type: "mirror", obj: m };
-        }
-      }
-
-      // Check prisms
-      for (const p of state.prisms) {
-        if (ray.ignoreId === p.id) continue;
-        const hit = intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, p.x, p.y, PRISM_RADIUS);
-        if (hit && (!bestHit || hit.t < bestHit.t)) {
-          bestHit = { ...hit, type: "prism", obj: p };
-        }
-      }
-
-      // Check filters
-      for (const f of state.filters) {
-        if (ray.ignoreId === f.id) continue;
-        const hit = intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, f.x, f.y, FILTER_RADIUS);
-        if (hit && (!bestHit || hit.t < bestHit.t)) {
-          bestHit = { ...hit, type: "filter", obj: f };
-        }
-      }
-
-      // Check static blockers & orbiting moons
-      for (const b of [...state.blockers, ...orbitMoons]) {
-        const hit = intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, b.x, b.y, b.radius);
-        if (hit && (!bestHit || hit.t < bestHit.t)) {
-          bestHit = { ...hit, type: "blocker", obj: b };
-        }
-      }
-
-      // Check receivers
-      for (const rec of state.receivers) {
-        const hit = intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, rec.x, rec.y, RECEIVER_RADIUS);
-        if (hit && (!bestHit || hit.t < bestHit.t)) {
-          bestHit = { ...hit, type: "receiver", obj: rec };
-        }
-      }
-
-      if (!bestHit) {
-        // Ray exits board
-        const farT = 1400;
-        state.beams.push({
-          x1: ray.ox,
-          y1: ray.oy,
-          x2: ray.ox + ray.dx * farT,
-          y2: ray.oy + ray.dy * farT,
-          color: ray.color
-        });
-        continue;
-      }
-
-      state.beams.push({
-        x1: ray.ox,
-        y1: ray.oy,
-        x2: bestHit.x,
-        y2: bestHit.y,
-        color: ray.color
-      });
-
-      state.sparks.push({ x: bestHit.x, y: bestHit.y, color: ray.color });
-
-      if (ray.bounces >= MAX_BOUNCES) continue;
-
-      if (bestHit.type === "mirror") {
-        const m = bestHit.obj;
-        const rad = degToRad(m.angle);
-        const nx = -Math.sin(rad);
-        const ny = Math.cos(rad);
-        const dot = ray.dx * nx + ray.dy * ny;
-        const rx = ray.dx - 2 * dot * nx;
-        const ry = ray.dy - 2 * dot * ny;
-        queue.push({
-          ox: bestHit.x + rx * 0.6,
-          oy: bestHit.y + ry * 0.6,
-          dx: rx,
-          dy: ry,
-          color: ray.color,
-          bounces: ray.bounces + 1,
-          ignoreId: m.id
-        });
-      } else if (bestHit.type === "prism") {
-        const p = bestHit.obj;
-        const dispersions = [
-          { color: "red", offset: -45 },
-          { color: "green", offset: 0 },
-          { color: "blue", offset: 45 }
-        ];
-        for (const d of dispersions) {
-          if (ray.color === "white" || ray.color === d.color) {
-            const outRad = degToRad(p.angle + d.offset);
-            const rx = Math.cos(outRad);
-            const ry = Math.sin(outRad);
-            queue.push({
-              ox: p.x + rx * (PRISM_RADIUS + 1),
-              oy: p.y + ry * (PRISM_RADIUS + 1),
-              dx: rx,
-              dy: ry,
-              color: d.color,
-              bounces: ray.bounces + 1,
-              ignoreId: p.id
-            });
-          }
-        }
-      } else if (bestHit.type === "filter") {
-        const f = bestHit.obj;
-        if (ray.color === "white" || ray.color === f.color) {
-          queue.push({
-            ox: f.x + ray.dx * (FILTER_RADIUS + 1),
-            oy: f.y + ray.dy * (FILTER_RADIUS + 1),
-            dx: ray.dx,
-            dy: ray.dy,
-            color: f.color,
-            bounces: ray.bounces + 1,
-            ignoreId: f.id
-          });
-        }
-      } else if (bestHit.type === "receiver") {
-        const rec = bestHit.obj;
-        if (ray.color === rec.color) {
-          rec.locked = true;
-        }
-      }
-    }
-
-    checkVictory();
-  }
-
   function checkVictory() {
-    const allLocked = state.receivers.length > 0 && state.receivers.every((r) => r.locked);
+    const allLocked =
+      state.elementLocks.length > 0 &&
+      state.elementLocks.every((l) => l.locked) &&
+      state.spectrumMatchPct === 100;
+
     if (allLocked && !state.won) {
       state.won = true;
-      solvedLevels.add(state.level.id);
-      saveProgress();
+      state.lastScore = ProgressionSystem.recordCompletion(state);
+      updateUI();
       setTimeout(() => {
         if (state && state.won) showVictoryModal();
-      }, 320);
+      }, 280);
     }
   }
 
   function showVictoryModal() {
-    victoryMovesEl.textContent = String(state.moves);
-    victoryParEl.textContent = String(state.level.par);
-    const isLast = currentLevelIdx >= LEVELS.length - 1;
-    btnNextSector.textContent = isLast ? "Sector 01 ↺" : "Next Sector →";
-    victoryModal.classList.remove("hidden");
-  }
-
-  function hideModal(el) {
-    el.classList.add("hidden");
+    dom.victoryScore.textContent = String(state.lastScore);
+    dom.victoryMoves.textContent = `${state.moves} / ${state.level.par}`;
+    dom.victoryTime.textContent = TimerSystem.format(state.elapsedSec);
+    const isLast = ProgressionSystem.currentLevelIdx >= LEVELS.length - 1;
+    dom.btnNextSector.textContent = isLast ? "Sector 01 ↺" : "Next Sector →";
+    dom.victoryModal.classList.remove("hidden");
   }
 
   function updateUI() {
     const lvl = state.level;
-    hudLevel.textContent = `${String(currentLevelIdx + 1).padStart(2, "0")} / ${String(LEVELS.length).padStart(2, "0")}`;
-    const lockedCount = state.receivers.filter((r) => r.locked).length;
-    hudLocks.textContent = `${lockedCount} / ${state.receivers.length}`;
-    hudMoves.textContent = String(state.moves);
+    const idx = ProgressionSystem.currentLevelIdx;
+    dom.hudLevel.textContent = `${String(idx + 1).padStart(2, "0")} / ${String(LEVELS.length).padStart(2, "0")}`;
 
-    levelNameEl.textContent = lvl.name;
-    levelSubtitleEl.textContent = lvl.subtitle;
+    const lockedCount = state.elementLocks.filter((l) => l.locked).length;
+    dom.hudLocks.textContent = `${lockedCount} / ${state.elementLocks.length}`;
+    dom.hudTimer.textContent = TimerSystem.format(state.elapsedSec);
+    dom.hudScore.textContent = String(ProgressionSystem.totalScore);
+    dom.hudMoves.textContent = String(state.moves);
 
-    if (lvl.orbitRing) {
-      orbitControlsEl.classList.remove("hidden");
-      orbitPhaseEl.textContent = `Phase ${normalizeDeg(state.orbitPhase)}°`;
+    dom.levelName.textContent = lvl.name;
+    dom.levelSubtitle.textContent = lvl.subtitle;
+    dom.specAngle.textContent = `${normalizeDeg(state.spectroscope.angle)}°`;
+
+    // Planetary arm controls
+    const rotatableArm = state.planetaryArms.find((a) => a.rotatable);
+    if (rotatableArm) {
+      dom.armControls.classList.remove("hidden");
+      dom.armAngle.textContent = `${normalizeDeg(Math.round(rotatableArm.angle))}°`;
     } else {
-      orbitControlsEl.classList.add("hidden");
+      dom.armControls.classList.add("hidden");
     }
 
-    btnPrev.disabled = currentLevelIdx === 0;
-    btnNext.disabled = currentLevelIdx === LEVELS.length - 1;
+    // Tide indicator
+    if (lvl.tideCycles && lvl.tideCycles.enabled) {
+      dom.tideIndicator.classList.remove("hidden");
+      const norm = TideCycleSystem.getNormalized(state);
+      const scale = TideCycleSystem.getScale(state);
+      dom.tideBarFill.style.width = `${Math.round(norm * 100)}%`;
+      dom.tideValue.textContent = `${scale.toFixed(2)}x`;
+    } else {
+      dom.tideIndicator.classList.add("hidden");
+    }
 
-    sensorChipsEl.innerHTML = "";
-    for (const rec of state.receivers) {
+    // Pause button
+    dom.btnPause.textContent = state.paused ? "Resume" : "Pause";
+    dom.btnPause.classList.toggle("btn-paused", state.paused);
+
+    // Nav buttons
+    dom.btnPrev.disabled = idx === 0;
+    dom.btnNext.disabled = idx === LEVELS.length - 1;
+
+    // Absorption spectrum bar
+    dom.spectrumBar.innerHTML = "";
+    const bands = lvl.absorptionSpectrum?.bands || [];
+    for (const band of bands) {
+      const el = document.createElement("span");
+      const matched = state.matchedBands.has(band);
+      el.className = `spectrum-band${matched ? " matched" : ""}`;
+      const cInfo = COLOR_MAP[band] || COLOR_MAP.white;
+      el.style.backgroundColor = cInfo.hex;
+      if (matched) el.style.boxShadow = `0 0 8px ${cInfo.hex}`;
+      dom.spectrumBar.appendChild(el);
+    }
+    dom.spectrumPct.textContent = `${state.spectrumMatchPct}%`;
+
+    // Element lock chips
+    dom.sensorChips.innerHTML = "";
+    for (const lock of state.elementLocks) {
       const chip = document.createElement("div");
-      chip.className = `sensor-chip${rec.locked ? " locked" : ""}`;
+      chip.className = `sensor-chip${lock.locked ? " locked" : ""}`;
       const dot = document.createElement("span");
       dot.className = "sensor-dot";
-      const cInfo = COLOR_MAP[rec.color] || COLOR_MAP.white;
+      const cInfo = COLOR_MAP[lock.color] || COLOR_MAP.white;
       dot.style.backgroundColor = cInfo.hex;
-      dot.style.boxShadow = rec.locked ? `0 0 8px ${cInfo.hex}` : "none";
+      dot.style.boxShadow = lock.locked ? `0 0 8px ${cInfo.hex}` : "none";
       const text = document.createElement("span");
-      text.textContent = `${rec.label} ${rec.locked ? "✓" : ""}`;
+      text.textContent = `${lock.element} (${lock.wavelengthNm}nm) ${lock.locked ? "✓" : ""}`;
       chip.appendChild(dot);
       chip.appendChild(text);
-      sensorChipsEl.appendChild(chip);
+      dom.sensorChips.appendChild(chip);
     }
   }
 
   function renderLevelsGrid() {
-    levelsGrid.innerHTML = "";
+    dom.levelsGrid.innerHTML = "";
     LEVELS.forEach((lvl, idx) => {
       const btn = document.createElement("button");
       btn.className = "level-card-btn";
-      if (idx === currentLevelIdx) btn.classList.add("active");
-      if (solvedLevels.has(lvl.id)) btn.classList.add("solved");
+      if (idx === ProgressionSystem.currentLevelIdx) btn.classList.add("active");
+      if (ProgressionSystem.solved.has(lvl.id)) btn.classList.add("solved");
 
       const num = document.createElement("span");
       num.className = "level-card-num";
@@ -468,90 +721,74 @@
       title.className = "level-card-title";
       title.textContent = lvl.name.replace(/^Sector \d+:\s*/, "");
 
-      btn.appendChild(num);
-      btn.appendChild(title);
+      const best = ProgressionSystem.bestScores[lvl.id];
+      if (best) {
+        const scoreTag = document.createElement("span");
+        scoreTag.className = "level-card-num";
+        scoreTag.textContent = `Best: ${best}`;
+        btn.appendChild(num);
+        btn.appendChild(title);
+        btn.appendChild(scoreTag);
+      } else {
+        btn.appendChild(num);
+        btn.appendChild(title);
+      }
+
       btn.addEventListener("click", () => {
         loadLevel(idx);
-        hideModal(levelsModal);
+        dom.levelsModal.classList.add("hidden");
       });
-      levelsGrid.appendChild(btn);
+      dom.levelsGrid.appendChild(btn);
     });
   }
 
-  // Coordinate Conversion
+  // =========================================================================
+  // RENDERING
+  // =========================================================================
   function resizeCanvas() {
-    const rect = canvasContainer.getBoundingClientRect();
+    const rect = dom.canvasContainer.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.max(300, Math.floor(rect.width));
     const height = Math.max(240, Math.floor(rect.height));
 
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
+    dom.canvas.width = Math.floor(width * dpr);
+    dom.canvas.height = Math.floor(height * dpr);
 
     const scale = Math.min(width / LOGICAL_W, height / LOGICAL_H);
     const offsetX = (width - LOGICAL_W * scale) / 2;
     const offsetY = (height - LOGICAL_H * scale) / 2;
-
     viewTransform = { scale, offsetX, offsetY, dpr };
   }
 
   function clientToLogical(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    const sx = clientX - rect.left;
-    const sy = clientY - rect.top;
+    const rect = dom.canvas.getBoundingClientRect();
     return {
-      x: (sx - viewTransform.offsetX) / viewTransform.scale,
-      y: (sy - viewTransform.offsetY) / viewTransform.scale
+      x: (clientX - rect.left - viewTransform.offsetX) / viewTransform.scale,
+      y: (clientY - rect.top - viewTransform.offsetY) / viewTransform.scale
     };
   }
 
   function findInteractiveNode(lx, ly) {
     const hitRadius = 36;
     for (const m of state.mirrors) {
-      if (!m.rotatable) continue;
-      if (Math.hypot(lx - m.x, ly - m.y) <= hitRadius) return m;
+      if (m.rotatable && Math.hypot(lx - m.x, ly - m.y) <= hitRadius) return { kind: "node", node: m };
     }
     for (const p of state.prisms) {
-      if (!p.rotatable) continue;
-      if (Math.hypot(lx - p.x, ly - p.y) <= hitRadius) return p;
+      if (p.rotatable && Math.hypot(lx - p.x, ly - p.y) <= hitRadius) return { kind: "node", node: p };
+    }
+    if (
+      state.spectroscope.rotatable &&
+      Math.hypot(lx - state.spectroscope.x, ly - state.spectroscope.y) <= hitRadius
+    ) {
+      return { kind: "spectroscope", node: state.spectroscope };
     }
     return null;
   }
 
-  function rotateNode(node, dir) {
-    if (!node || state.won) return;
-    node.angle = normalizeDeg(node.angle + dir * 45);
-    state.moves += 1;
-    recomputeBeams();
-    updateUI();
-  }
-
-  function stepOrbit(dir) {
-    if (!state.level.orbitRing || state.won) return;
-    state.orbitPhase = normalizeDeg(state.orbitPhase + dir * state.level.orbitRing.stepDeg);
-    state.moves += 1;
-    recomputeBeams();
-    updateUI();
-  }
-
-  // Rendering
-  function drawScene(dt) {
-    animTime += dt;
-
-    // Smooth angle interpolation
-    for (const m of state.mirrors) {
-      m.displayAngle = shortestAngleStep(m.displayAngle, m.angle);
-    }
-    for (const p of state.prisms) {
-      p.displayAngle = shortestAngleStep(p.displayAngle, p.angle);
-    }
-    if (state.level.orbitRing) {
-      state.displayOrbitPhase = shortestAngleStep(state.displayOrbitPhase, state.orbitPhase);
-    }
-
+  function drawScene() {
     const { scale, offsetX, offsetY, dpr } = viewTransform;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+    ctx.clearRect(0, 0, dom.canvas.width / dpr, dom.canvas.height / dpr);
 
     ctx.save();
     ctx.translate(offsetX, offsetY);
@@ -561,12 +798,13 @@
     drawOrreryRings();
     drawBeams();
     drawSparks();
-    drawBlockers();
+    drawPlanetaryArmsAndEpicycles();
+    drawStaticBlockers();
     drawFilters();
-    drawReceivers();
+    drawElementLocks();
     drawPrisms();
     drawMirrors();
-    drawEmitters();
+    SpectroscopeSystem.draw(ctx, state);
 
     ctx.restore();
   }
@@ -578,7 +816,6 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
-    // Subtle coordinate grid
     ctx.strokeStyle = "rgba(148, 163, 184, 0.045)";
     ctx.lineWidth = 1;
     for (let x = 100; x < LOGICAL_W; x += 100) {
@@ -594,7 +831,6 @@
       ctx.stroke();
     }
 
-    // Starfield
     for (const s of stars) {
       const alpha = 0.25 + 0.35 * Math.sin(animTime * 1.4 + s.phase);
       ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
@@ -616,16 +852,112 @@
       ctx.stroke();
     }
 
-    if (state.level.orbitRing) {
-      const ring = state.level.orbitRing;
-      ctx.strokeStyle = "rgba(212, 168, 83, 0.45)";
-      ctx.lineWidth = 2;
+    for (const arm of state.planetaryArms) {
+      const effR = PlanetaryArmSystem.getEffectiveRadius(state, arm);
+      ctx.strokeStyle = arm.tidal ? "rgba(56, 189, 248, 0.38)" : "rgba(212, 168, 83, 0.38)";
+      ctx.lineWidth = 1.8;
       ctx.setLineDash([10, 6]);
       ctx.beginPath();
-      ctx.arc(c.x, c.y, ring.radius, 0, Math.PI * 2);
+      ctx.arc(c.x, c.y, effR, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  function drawPlanetaryArmsAndEpicycles() {
+    const c = state.level.orreryCenter;
+
+    // Central hub
+    ctx.save();
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.65)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    for (const arm of state.planetaryArms) {
+      const pos = PlanetaryArmSystem.getWorldPos(state, arm, true);
+
+      // Brass mechanical arm spoke
+      ctx.save();
+      ctx.strokeStyle = "rgba(212, 168, 83, 0.45)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+      ctx.restore();
+
+      if (arm.mount?.type === "blocker") {
+        drawMoonBody(pos.x, pos.y, arm.mount.radius, arm.mount.label);
+      } else if (arm.mount?.type === "node") {
+        ctx.save();
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#d4a853";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, arm.mount.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    for (const epi of state.epicycles) {
+      const info = EpicycleSystem.getWorldPos(state, epi, true);
+      ctx.save();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(info.parentPos.x, info.parentPos.y, epi.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "rgba(212, 168, 83, 0.4)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(info.parentPos.x, info.parentPos.y);
+      ctx.lineTo(info.x, info.y);
+      ctx.stroke();
+      ctx.restore();
+
+      if (epi.body?.type === "blocker") {
+        drawMoonBody(info.x, info.y, epi.body.radius, epi.body.label);
+      }
+    }
+  }
+
+  function drawMoonBody(x, y, radius, label) {
+    ctx.save();
+    ctx.translate(x, y);
+    const grad = ctx.createRadialGradient(-radius * 0.3, -radius * 0.3, 3, 0, 0, radius);
+    grad.addColorStop(0, "#334155");
+    grad.addColorStop(1, "#090d16");
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (label) {
+      ctx.fillStyle = "rgba(148, 163, 184, 0.75)";
+      ctx.font = "600 10px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(label, 0, radius + 14);
+    }
+    ctx.restore();
+  }
+
+  function drawStaticBlockers() {
+    for (const b of state.blockers) {
+      drawMoonBody(b.x, b.y, b.radius, b.label);
+    }
   }
 
   function drawBeams() {
@@ -633,8 +965,6 @@
     ctx.globalCompositeOperation = "lighter";
     for (const b of state.beams) {
       const cInfo = COLOR_MAP[b.color] || COLOR_MAP.white;
-
-      // Outer glow
       ctx.strokeStyle = cInfo.glow;
       ctx.lineWidth = 8;
       ctx.lineCap = "round";
@@ -643,7 +973,6 @@
       ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
 
-      // Inner core
       ctx.strokeStyle = cInfo.hex;
       ctx.lineWidth = 2.6;
       ctx.beginPath();
@@ -672,52 +1001,12 @@
     ctx.restore();
   }
 
-  function drawEmitters() {
-    for (const em of state.level.emitters) {
-      const cInfo = COLOR_MAP[em.color] || COLOR_MAP.white;
-      ctx.save();
-      ctx.translate(em.x, em.y);
-      ctx.rotate(degToRad(em.angle));
-
-      // Star halo
-      const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, EMITTER_RADIUS + 14);
-      halo.addColorStop(0, cInfo.hex);
-      halo.addColorStop(0.5, cInfo.glow);
-      halo.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(0, 0, EMITTER_RADIUS + 14, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Brass housing
-      ctx.fillStyle = "#1e293b";
-      ctx.strokeStyle = "#d4a853";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, EMITTER_RADIUS, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Aperture nozzle
-      ctx.fillStyle = cInfo.hex;
-      ctx.beginPath();
-      ctx.moveTo(EMITTER_RADIUS - 4, -6);
-      ctx.lineTo(EMITTER_RADIUS + 6, 0);
-      ctx.lineTo(EMITTER_RADIUS - 4, 6);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.restore();
-    }
-  }
-
   function drawMirrors() {
     for (const m of state.mirrors) {
-      const isHovered = hoveredNode && hoveredNode.id === m.id;
+      const isHovered = hoveredNode && hoveredNode.node.id === m.id;
       ctx.save();
       ctx.translate(m.x, m.y);
 
-      // Interactive mount ring
       ctx.strokeStyle = isHovered ? "#38bdf8" : "rgba(212, 168, 83, 0.35)";
       ctx.lineWidth = isHovered ? 2 : 1.2;
       ctx.beginPath();
@@ -726,7 +1015,6 @@
 
       ctx.rotate(degToRad(m.displayAngle));
 
-      // Mirror backing
       ctx.strokeStyle = "#d4a853";
       ctx.lineWidth = 7;
       ctx.lineCap = "round";
@@ -735,7 +1023,6 @@
       ctx.lineTo(MIRROR_HALF_LEN, 0);
       ctx.stroke();
 
-      // Reflective silvered edge
       ctx.strokeStyle = "#e0f2fe";
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -743,7 +1030,6 @@
       ctx.lineTo(MIRROR_HALF_LEN - 2, 0);
       ctx.stroke();
 
-      // Center pivot
       ctx.fillStyle = "#0f172a";
       ctx.strokeStyle = "#d4a853";
       ctx.lineWidth = 2;
@@ -758,11 +1044,10 @@
 
   function drawPrisms() {
     for (const p of state.prisms) {
-      const isHovered = hoveredNode && hoveredNode.id === p.id;
+      const isHovered = hoveredNode && hoveredNode.node.id === p.id;
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      // Hover ring
       ctx.strokeStyle = isHovered ? "#38bdf8" : "rgba(56, 189, 248, 0.3)";
       ctx.lineWidth = isHovered ? 2 : 1.2;
       ctx.beginPath();
@@ -771,7 +1056,6 @@
 
       ctx.rotate(degToRad(p.displayAngle));
 
-      // Optical crystal triangle pointing along +x
       ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
       ctx.strokeStyle = "#7dd3fc";
       ctx.lineWidth = 2.4;
@@ -783,7 +1067,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Dispersion indicator dots
       ctx.fillStyle = "#f43f5e";
       ctx.beginPath();
       ctx.arc(10, -8, 2.5, 0, Math.PI * 2);
@@ -825,42 +1108,14 @@
     }
   }
 
-  function drawBlockers() {
-    const moons = [...state.blockers, ...getDisplayOrbitMoons()];
-    for (const b of moons) {
+  function drawElementLocks() {
+    for (const lock of state.elementLocks) {
+      const cInfo = COLOR_MAP[lock.color] || COLOR_MAP.white;
       ctx.save();
-      ctx.translate(b.x, b.y);
+      ctx.translate(lock.x, lock.y);
 
-      const grad = ctx.createRadialGradient(-b.radius * 0.3, -b.radius * 0.3, 4, 0, 0, b.radius);
-      grad.addColorStop(0, "#334155");
-      grad.addColorStop(1, "#090d16");
-      ctx.fillStyle = grad;
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      if (b.label) {
-        ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
-        ctx.font = "600 10px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(b.label, 0, b.radius + 14);
-      }
-
-      ctx.restore();
-    }
-  }
-
-  function drawReceivers() {
-    for (const rec of state.receivers) {
-      const cInfo = COLOR_MAP[rec.color] || COLOR_MAP.white;
-      ctx.save();
-      ctx.translate(rec.x, rec.y);
-
-      if (rec.locked) {
-        const pulse = RECEIVER_RADIUS + 8 + Math.sin(animTime * 5) * 3;
+      if (lock.locked) {
+        const pulse = LOCK_RADIUS + 8 + Math.sin(animTime * 5) * 3;
         ctx.strokeStyle = cInfo.glow;
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -868,107 +1123,219 @@
         ctx.stroke();
       }
 
-      ctx.fillStyle = rec.locked ? cInfo.glow : "#0f172a";
+      ctx.fillStyle = lock.locked ? cInfo.glow : "#0f172a";
       ctx.strokeStyle = cInfo.hex;
-      ctx.lineWidth = rec.locked ? 3.5 : 2.2;
+      ctx.lineWidth = lock.locked ? 3.5 : 2.2;
       ctx.beginPath();
-      ctx.arc(0, 0, RECEIVER_RADIUS, 0, Math.PI * 2);
+      ctx.arc(0, 0, LOCK_RADIUS, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Inner lens core
       ctx.fillStyle = cInfo.hex;
       ctx.beginPath();
-      ctx.arc(0, 0, rec.locked ? 10 : 6, 0, Math.PI * 2);
+      ctx.arc(0, 0, lock.locked ? 10 : 6, 0, Math.PI * 2);
       ctx.fill();
 
-      // Label
-      ctx.fillStyle = rec.locked ? "#f8fafc" : "#94a3b8";
+      ctx.fillStyle = lock.locked ? "#f8fafc" : "#94a3b8";
       ctx.font = "600 11px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(rec.label, 0, RECEIVER_RADIUS + 16);
+      ctx.fillText(`${lock.element} · ${lock.wavelengthNm}nm`, 0, LOCK_RADIUS + 16);
 
       ctx.restore();
     }
   }
 
+  // =========================================================================
+  // MAIN SIMULATION LOOP
+  // =========================================================================
+  let uiTickAcc = 0;
+
   function loop(now) {
     const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
     lastFrameTime = now;
-    if (state) drawScene(dt);
+
+    if (state) {
+      if (!state.paused) {
+        animTime += dt;
+        TimerSystem.update(state, dt);
+        TideCycleSystem.update(state, dt);
+        PlanetaryArmSystem.update(state, dt);
+        EpicycleSystem.update(state, dt);
+      }
+
+      SpectroscopeSystem.update(state);
+      for (const m of state.mirrors) m.displayAngle = shortestAngleStep(m.displayAngle, m.angle);
+      for (const p of state.prisms) p.displayAngle = shortestAngleStep(p.displayAngle, p.angle);
+
+      const solvedNow = OpticsEngine.recompute(state);
+      if (solvedNow && !state.won) {
+        checkVictory();
+      }
+
+      uiTickAcc += dt;
+      if (uiTickAcc >= 0.12) {
+        uiTickAcc = 0;
+        updateUI();
+      }
+
+      drawScene();
+    }
+
     requestAnimationFrame(loop);
   }
 
-  // Event Listeners
-  canvas.addEventListener("pointermove", (e) => {
-    if (!state) return;
-    const pt = clientToLogical(e.clientX, e.clientY);
-    hoveredNode = findInteractiveNode(pt.x, pt.y);
-    canvas.style.cursor = hoveredNode ? "pointer" : "default";
-  });
+  // =========================================================================
+  // 8. INPUT CONTROLLER (PLAY CONTROLS)
+  // =========================================================================
+  const InputController = {
+    rotateHit(hit, dir) {
+      if (!hit || state.won) return;
+      if (hit.kind === "spectroscope") {
+        SpectroscopeSystem.rotate(state, dir);
+      } else {
+        hit.node.angle = normalizeDeg(hit.node.angle + dir * 45);
+        state.moves += 1;
+      }
+      OpticsEngine.recompute(state);
+      updateUI();
+      checkVictory();
+    },
 
-  canvas.addEventListener("pointerdown", (e) => {
-    if (!state) return;
-    if (e.button === 2) return; // handled by contextmenu
-    const pt = clientToLogical(e.clientX, e.clientY);
-    const node = findInteractiveNode(pt.x, pt.y);
-    if (node) {
-      rotateNode(node, e.shiftKey ? -1 : 1);
+    bind() {
+      dom.canvas.addEventListener("pointermove", (e) => {
+        if (!state) return;
+        const pt = clientToLogical(e.clientX, e.clientY);
+        hoveredNode = findInteractiveNode(pt.x, pt.y);
+        dom.canvas.style.cursor = hoveredNode ? "pointer" : "default";
+      });
+
+      dom.canvas.addEventListener("pointerdown", (e) => {
+        if (!state || e.button === 2) return;
+        const pt = clientToLogical(e.clientX, e.clientY);
+        const hit = findInteractiveNode(pt.x, pt.y);
+        if (hit) this.rotateHit(hit, e.shiftKey ? -1 : 1);
+      });
+
+      dom.canvas.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        if (!state) return;
+        const pt = clientToLogical(e.clientX, e.clientY);
+        const hit = findInteractiveNode(pt.x, pt.y);
+        if (hit) this.rotateHit(hit, -1);
+      });
+
+      dom.btnSpecCcw.addEventListener("click", () => {
+        if (SpectroscopeSystem.rotate(state, -1)) {
+          OpticsEngine.recompute(state);
+          updateUI();
+          checkVictory();
+        }
+      });
+
+      dom.btnSpecCw.addEventListener("click", () => {
+        if (SpectroscopeSystem.rotate(state, 1)) {
+          OpticsEngine.recompute(state);
+          updateUI();
+          checkVictory();
+        }
+      });
+
+      dom.btnArmCcw.addEventListener("click", () => {
+        if (PlanetaryArmSystem.stepFirstRotatable(state, -1)) {
+          OpticsEngine.recompute(state);
+          updateUI();
+          checkVictory();
+        }
+      });
+
+      dom.btnArmCw.addEventListener("click", () => {
+        if (PlanetaryArmSystem.stepFirstRotatable(state, 1)) {
+          OpticsEngine.recompute(state);
+          updateUI();
+          checkVictory();
+        }
+      });
+
+      dom.btnPause.addEventListener("click", () => {
+        if (!state || state.won) return;
+        state.paused = !state.paused;
+        updateUI();
+      });
+
+      dom.btnPrev.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx - 1));
+      dom.btnNext.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx + 1));
+      dom.btnReset.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx));
+
+      dom.btnLevels.addEventListener("click", () => {
+        renderLevelsGrid();
+        dom.levelsModal.classList.remove("hidden");
+      });
+      dom.btnCloseLevels.addEventListener("click", () => dom.levelsModal.classList.add("hidden"));
+
+      dom.btnHelp.addEventListener("click", () => dom.helpModal.classList.remove("hidden"));
+      dom.btnCloseHelp.addEventListener("click", () => dom.helpModal.classList.add("hidden"));
+      dom.btnStartPlaying.addEventListener("click", () => dom.helpModal.classList.add("hidden"));
+
+      dom.btnReplay.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx));
+      dom.btnNextSector.addEventListener("click", () => {
+        const nextIdx = (ProgressionSystem.currentLevelIdx + 1) % LEVELS.length;
+        loadLevel(nextIdx);
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (!state) return;
+        const k = e.key.toLowerCase();
+        if (k === "r") {
+          loadLevel(ProgressionSystem.currentLevelIdx);
+        } else if (k === "q") {
+          if (SpectroscopeSystem.rotate(state, -1)) {
+            OpticsEngine.recompute(state);
+            updateUI();
+            checkVictory();
+          }
+        } else if (k === "e") {
+          if (SpectroscopeSystem.rotate(state, 1)) {
+            OpticsEngine.recompute(state);
+            updateUI();
+            checkVictory();
+          }
+        } else if (k === "a") {
+          if (PlanetaryArmSystem.stepFirstRotatable(state, -1)) {
+            OpticsEngine.recompute(state);
+            updateUI();
+            checkVictory();
+          }
+        } else if (k === "d") {
+          if (PlanetaryArmSystem.stepFirstRotatable(state, 1)) {
+            OpticsEngine.recompute(state);
+            updateUI();
+            checkVictory();
+          }
+        } else if (e.code === "Space") {
+          e.preventDefault();
+          if (!state.won) {
+            state.paused = !state.paused;
+            updateUI();
+          }
+        } else if (e.key === "Escape") {
+          dom.levelsModal.classList.add("hidden");
+          dom.helpModal.classList.add("hidden");
+        } else if (e.key === "ArrowLeft" && ProgressionSystem.currentLevelIdx > 0) {
+          loadLevel(ProgressionSystem.currentLevelIdx - 1);
+        } else if (e.key === "ArrowRight" && ProgressionSystem.currentLevelIdx < LEVELS.length - 1) {
+          loadLevel(ProgressionSystem.currentLevelIdx + 1);
+        }
+      });
     }
-  });
+  };
 
-  canvas.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    if (!state) return;
-    const pt = clientToLogical(e.clientX, e.clientY);
-    const node = findInteractiveNode(pt.x, pt.y);
-    if (node) {
-      rotateNode(node, -1);
-    }
-  });
-
-  btnOrbitCcw.addEventListener("click", () => stepOrbit(-1));
-  btnOrbitCw.addEventListener("click", () => stepOrbit(1));
-
-  btnPrev.addEventListener("click", () => loadLevel(currentLevelIdx - 1));
-  btnNext.addEventListener("click", () => loadLevel(currentLevelIdx + 1));
-  btnReset.addEventListener("click", () => loadLevel(currentLevelIdx));
-
-  btnLevels.addEventListener("click", () => {
-    renderLevelsGrid();
-    levelsModal.classList.remove("hidden");
-  });
-  btnCloseLevels.addEventListener("click", () => hideModal(levelsModal));
-
-  btnHelp.addEventListener("click", () => helpModal.classList.remove("hidden"));
-  btnCloseHelp.addEventListener("click", () => hideModal(helpModal));
-  btnStartPlaying.addEventListener("click", () => hideModal(helpModal));
-
-  btnReplay.addEventListener("click", () => loadLevel(currentLevelIdx));
-  btnNextSector.addEventListener("click", () => {
-    const nextIdx = (currentLevelIdx + 1) % LEVELS.length;
-    loadLevel(nextIdx);
-  });
-
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "r" || e.key === "R") {
-      loadLevel(currentLevelIdx);
-    } else if (e.key === "Escape") {
-      hideModal(levelsModal);
-      hideModal(helpModal);
-    } else if (e.key === "ArrowLeft" && currentLevelIdx > 0) {
-      loadLevel(currentLevelIdx - 1);
-    } else if (e.key === "ArrowRight" && currentLevelIdx < LEVELS.length - 1) {
-      loadLevel(currentLevelIdx + 1);
-    }
-  });
-
+  // Boot
   const ro = new ResizeObserver(() => resizeCanvas());
-  ro.observe(canvasContainer);
+  ro.observe(dom.canvasContainer);
   window.addEventListener("resize", resizeCanvas);
 
-  // Initialize
-  loadProgress();
+  ProgressionSystem.loadStorage();
+  InputController.bind();
   resizeCanvas();
   loadLevel(0);
   requestAnimationFrame(loop);

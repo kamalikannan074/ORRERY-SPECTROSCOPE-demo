@@ -183,16 +183,22 @@ body {
   background: rgba(255, 255, 255, 0.06);
 }
 
-.btn-orbit {
+.btn-brass {
   border-color: var(--border-brass);
   color: var(--accent-brass);
-  font-size: 0.8rem;
-  padding: 5px 10px;
+  font-size: 0.78rem;
+  padding: 5px 9px;
 }
 
-.btn-orbit:hover {
+.btn-brass:hover:not(:disabled) {
   background: rgba(212, 168, 83, 0.14);
   border-color: var(--accent-brass);
+}
+
+.btn-paused {
+  border-color: var(--accent-brass);
+  color: var(--accent-brass);
+  background: rgba(212, 168, 83, 0.12);
 }
 
 /* Stage */
@@ -231,18 +237,65 @@ body {
   color: var(--text-muted);
 }
 
-.orbit-controls {
+.mechanism-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
-.orbit-phase {
+.control-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.phase-readout {
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--accent-brass);
-  min-width: 78px;
+  min-width: 40px;
   text-align: center;
+}
+
+.tide-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--bg-elevated);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
+}
+
+.tide-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  color: var(--accent-cyan);
+}
+
+.tide-bar-track {
+  width: 46px;
+  height: 6px;
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.tide-bar-fill {
+  height: 100%;
+  width: 50%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  border-radius: 999px;
+  transition: width 0.08s linear;
+}
+
+.tide-value {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-primary);
+  min-width: 36px;
 }
 
 .canvas-container {
@@ -292,6 +345,37 @@ body {
   font-size: 0.7rem;
   letter-spacing: 0.1em;
   color: var(--text-muted);
+}
+
+.spectrum-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  background: #070b14;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  height: 22px;
+}
+
+.spectrum-band {
+  width: 14px;
+  height: 12px;
+  border-radius: 2px;
+  opacity: 0.22;
+  transition: opacity 0.2s ease, box-shadow 0.2s ease;
+}
+
+.spectrum-band.matched {
+  opacity: 1;
+}
+
+.spectrum-pct {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  min-width: 36px;
 }
 
 .sensor-chips {
@@ -414,6 +498,10 @@ kbd {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin-bottom: 18px;
+}
+
+.modal-metrics-3 {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .metric {
