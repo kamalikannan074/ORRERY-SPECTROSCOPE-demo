@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1287: Orrery Spectroscope</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top HUD -->
+    <header class="hud-bar">
+      <div class="brand">
+        <img src="./assets/favicon.svg" alt="Orrery Emblem" class="brand-icon" />
+        <div class="brand-text">
+          <span class="catalog-id">CATALOG G1287</span>
+          <h1>Orrery Spectroscope</h1>
+        </div>
+      </div>
+
+      <div class="hud-stats" aria-live="polite">
+        <div class="stat-pill">
+          <span class="stat-label">SECTOR</span>
+          <span id="hud-level" class="stat-value">01 / 05</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">LOCKS</span>
+          <span id="hud-locks" class="stat-value">0 / 1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">MOVES</span>
+          <span id="hud-moves" class="stat-value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-prev" class="btn btn-icon" title="Previous Sector" aria-label="Previous Sector">&#9664;</button>
+        <button id="btn-levels" class="btn btn-secondary" title="Select Sector">Sectors</button>
+        <button id="btn-next" class="btn btn-icon" title="Next Sector" aria-label="Next Sector">&#9654;</button>
+        <button id="btn-reset" class="btn btn-secondary" title="Reset Sector (R)">Reset</button>
+        <button id="btn-help" class="btn btn-ghost" title="How to Play">?</button>
+      </div>
+    </header>
+
+    <!-- Main Game Stage -->
+    <main class="stage-wrapper">
+      <div class="level-banner">
+        <div class="level-title-group">
+          <span id="level-name" class="level-name">Loading Sector...</span>
+          <span id="level-subtitle" class="level-subtitle">Calibrating optical array</span>
+        </div>
+        <div id="orbit-controls" class="orbit-controls hidden">
+          <button id="btn-orbit-ccw" class="btn btn-orbit" title="Rotate Orbital Ring CCW">&#8634; Orbit</button>
+          <span id="orbit-phase" class="orbit-phase">Phase 0°</span>
+          <button id="btn-orbit-cw" class="btn btn-orbit" title="Rotate Orbital Ring CW">Orbit &#8635;</button>
+        </div>
+      </div>
+
+      <div class="canvas-container" id="canvas-container">
+        <canvas id="game-canvas" aria-label="G1287 Orrery Spectroscope Puzzle Board"></canvas>
+      </div>
+
+      <!-- Bottom Spectroscope Readout & Controls -->
+      <footer class="spectro-bar">
+        <div class="spectro-readout">
+          <span class="spectro-label">SPECTRAL TARGETS</span>
+          <div id="sensor-chips" class="sensor-chips"></div>
+        </div>
+        <div class="controls-hint">
+          <span><kbd>Click</kbd> Rotate CW</span>
+          <span><kbd>Right-Click</kbd> / <kbd>Shift+Click</kbd> Rotate CCW</span>
+          <span><kbd>R</kbd> Reset</span>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Victory Overlay -->
+  <div id="victory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div class="modal-card">
+      <div class="modal-badge">SPECTRAL LOCK ACHIEVED</div>
+      <h2 id="victory-title">Sector Calibrated</h2>
+      <p id="victory-desc" class="modal-desc">All planetary spectroscopes are receiving target wavelengths.</p>
+      <div class="modal-metrics">
+        <div class="metric">
+          <span class="metric-label">Moves</span>
+          <span id="victory-moves" class="metric-value">0</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Par</span>
+          <span id="victory-par" class="metric-value">0</span>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-replay" class="btn btn-secondary">Replay Sector</button>
+        <button id="btn-next-sector" class="btn btn-primary">Next Sector &#8594;</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sector Select Modal -->
+  <div id="levels-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="levels-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="levels-title">Star Chart — Sectors</h2>
+        <button id="btn-close-levels" class="btn btn-ghost" aria-label="Close">&times;</button>
+      </div>
+      <div id="levels-grid" class="levels-grid"></div>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="help-title">Instrument Manual</h2>
+        <button id="btn-close-help" class="btn btn-ghost" aria-label="Close">&times;</button>
+      </div>
+      <ul class="help-list">
+        <li><strong>Emitter (Star):</strong> Projects a coherent light beam into the orrery.</li>
+        <li><strong>Mirrors:</strong> Click to rotate in 45° steps and reflect beams around dark moons.</li>
+        <li><strong>Prisms:</strong> Split white light into <span class="c-red">Red</span>, <span class="c-green">Green</span>, and <span class="c-blue">Blue</span> spectral beams.</li>
+        <li><strong>Spectral Filters:</strong> Pass only their matching wavelength color.</li>
+        <li><strong>Orbital Ring:</strong> In sectors with orbiting moons, use the Orbit buttons to shift the ring phase.</li>
+        <li><strong>Receivers:</strong> Illuminate every planetary receiver with its required spectral color simultaneously to lock the sector.</li>
+      </ul>
+      <div class="modal-actions">
+        <button id="btn-start-playing" class="btn btn-primary">Resume Observation</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="./levels.js"></script>
+  <script defer src="./game.js"></script>
+</body>
+</html>
