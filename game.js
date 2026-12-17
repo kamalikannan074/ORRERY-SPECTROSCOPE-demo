@@ -78,10 +78,28 @@
 
   const ctx = dom.canvas.getContext("2d");
 
-  // Math Helpers
+  // Math & Angle Helpers
   const degToRad = (deg) => (deg * Math.PI) / 180;
   const normalizeDeg = (deg) => ((deg % 360) + 360) % 360;
-  const shortestAngleStep = (current, target) => {
+  const snapAngle = (deg, step = 45) => Math.round(deg / step) * step;
+
+  function applyAngleLimits(entity, candidateDeg) {
+    const snapped = snapAngle(candidateDeg, entity.stepDeg || 45);
+    if (typeof entity.minAngle === "number" && typeof entity.maxAngle === "number") {
+      if (snapped < entity.minAngle) return { angle: entity.minAngle, hitLimit: true };
+      if (snapped > entity.maxAngle) return { angle: entity.maxAngle, hitLimit: true };
+      return { angle: snapped, hitLimit: false };
+    }
+    return { angle: normalizeDeg(snapped), hitLimit: false };
+  }
+
+  function isEntityAligned(entity) {
+    if (!entity || !Array.isArray(entity.targetAngles) || !entity.targetAngles.length) return false;
+    return entity.targetAngles.some((t) => Math.abs(entity.angle - t) < 0.5 || normalizeDeg(entity.angle) === normalizeDeg(t));
+  }
+
+  const shortestAngleStep = (current, target, clamped = false) => {
+    if (clamped) return current + (target - current) * 0.28;
     const diff = ((target - current + 540) % 360) - 180;
     return current + diff * 0.28;
   };
@@ -132,16 +150,47 @@
           arm.angle = normalizeDeg(arm.angle + arm.speedDegPerSec * dt);
           arm.displayAngle = arm.angle;
         } else {
-          arm.displayAngle = shortestAngleStep(arm.displayAngle, arm.angle);
+          const isClamped = typeof arm.minAngle === "number" && typeof arm.maxAngle === "number";
+          arm.displayAngle = shortestAngleStep(arm.displayAngle, arm.angle, isClamped);
         }
+        arm.aligned = isEntityAligned(arm);
       }
+    },
+    rotateArm(state, arm, dir) {
+      if (!arm || !arm.rotatable || state.won) return false;
+      const wasAligned = isEntityAligned(arm);
+      const res = applyAngleLimits(arm, arm.angle + dir * (arm.stepDeg || 45));
+      if (res.angle === arm.angle) {
+        arm.limitFlashUntil = animTime + 0.35;
+        SoundSystem.playLimit();
+        return false;
+      }
+      arm.angle = res.angle;
+      arm.aligned = isEntityAligned(arm);
+      state.moves += 1;
+      if (arm.aligned && !wasAligned) SoundSystem.playAlign();
+      else SoundSystem.playRotate();
+      return true;
+    },
+    setArmAngle(state, arm, rawDeg) {
+      if (!arm || !arm.rotatable || state.won) return false;
+      const wasAligned = isEntityAligned(arm);
+      const res = applyAngleLimits(arm, rawDeg);
+      if (res.hitLimit && res.angle === arm.angle) {
+        arm.limitFlashUntil = animTime + 0.35;
+        return false;
+      }
+      if (res.angle === arm.angle) return false;
+      arm.angle = res.angle;
+      arm.aligned = isEntityAligned(arm);
+      state.moves += 1;
+      if (arm.aligned && !wasAligned) SoundSystem.playAlign();
+      else SoundSystem.playRotate();
+      return true;
     },
     stepFirstRotatable(state, dir) {
       const arm = state.planetaryArms.find((a) => a.rotatable);
-      if (!arm || state.won) return false;
-      arm.angle = normalizeDeg(arm.angle + dir * (arm.stepDeg || 45));
-      state.moves += 1;
-      return true;
+      return this.rotateArm(state, arm, dir);
     },
     getEffectiveRadius(state, arm) {
       const tideScale = arm.tidal ? TideCycleSystem.getScale(state) : 1;
@@ -193,21 +242,64 @@
     rotate(state, dir) {
       const spec = state.spectroscope;
       if (!spec || !spec.rotatable || state.won) return false;
-      spec.angle = normalizeDeg(spec.angle + dir * (spec.stepDeg || 45));
+      const wasAligned = isEntityAligned(spec);
+      const res = applyAngleLimits(spec, spec.angle + dir * (spec.stepDeg || 45));
+      if (res.angle === spec.angle) {
+        spec.limitFlashUntil = animTime + 0.35;
+        SoundSystem.playLimit();
+        return false;
+      }
+      spec.angle = res.angle;
+      spec.aligned = isEntityAligned(spec);
       state.moves += 1;
+      if (spec.aligned && !wasAligned) SoundSystem.playAlign();
+      else SoundSystem.playRotate();
+      return true;
+    },
+    setAngle(state, rawDeg) {
+      const spec = state.spectroscope;
+      if (!spec || !spec.rotatable || state.won) return false;
+      const wasAligned = isEntityAligned(spec);
+      const res = applyAngleLimits(spec, rawDeg);
+      if (res.hitLimit && res.angle === spec.angle) {
+        spec.limitFlashUntil = animTime + 0.35;
+        return false;
+      }
+      if (res.angle === spec.angle) return false;
+      spec.angle = res.angle;
+      spec.aligned = isEntityAligned(spec);
+      state.moves += 1;
+      if (spec.aligned && !wasAligned) SoundSystem.playAlign();
+      else SoundSystem.playRotate();
       return true;
     },
     update(state) {
-      state.spectroscope.displayAngle = shortestAngleStep(
-        state.spectroscope.displayAngle,
-        state.spectroscope.angle
-      );
+      const spec = state.spectroscope;
+      const isClamped = typeof spec.minAngle === "number" && typeof spec.maxAngle === "number";
+      spec.displayAngle = shortestAngleStep(spec.displayAngle, spec.angle, isClamped);
+      spec.aligned = isEntityAligned(spec);
     },
     draw(ctx, state) {
       const spec = state.spectroscope;
       const cInfo = COLOR_MAP[spec.color] || COLOR_MAP.white;
+      const isLimit = spec.limitFlashUntil && animTime < spec.limitFlashUntil;
       ctx.save();
       ctx.translate(spec.x, spec.y);
+
+      if (spec.aligned) {
+        ctx.strokeStyle = "rgba(34, 197, 94, 0.7)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, SPECTRO_RADIUS + 10, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isLimit) {
+        ctx.strokeStyle = "rgba(244, 63, 94, 0.85)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, SPECTRO_RADIUS + 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       ctx.rotate(degToRad(spec.displayAngle));
 
       const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, SPECTRO_RADIUS + 14);
@@ -544,6 +636,14 @@
       this.playTone(340, 0.06, "triangle", 0.05);
     },
 
+    playAlign() {
+      this.playTone(587.33, 0.14, "sine", 0.07);
+    },
+
+    playLimit() {
+      this.playTone(135, 0.09, "sawtooth", 0.045);
+    },
+
     playVictory() {
       this.playTone(523.25, 0.22, "sine", 0.08);
       setTimeout(() => this.playTone(659.25, 0.24, "sine", 0.08), 80);
@@ -800,13 +900,22 @@
 
     dom.levelName.textContent = lvl.name;
     dom.levelSubtitle.textContent = lvl.subtitle;
-    dom.specAngle.textContent = `${normalizeDeg(state.spectroscope.angle)}°`;
+
+    const specAligned = isEntityAligned(state.spectroscope);
+    const specLimit = state.spectroscope.limitFlashUntil && animTime < state.spectroscope.limitFlashUntil;
+    dom.specAngle.textContent = `${Math.round(state.spectroscope.angle)}°${specAligned ? " ✓" : ""}`;
+    dom.specAngle.classList.toggle("aligned", specAligned);
+    dom.specAngle.classList.toggle("limit-hit", Boolean(specLimit));
 
     // Planetary arm controls
     const rotatableArm = state.planetaryArms.find((a) => a.rotatable);
     if (rotatableArm) {
       dom.armControls.classList.remove("hidden");
-      dom.armAngle.textContent = `${normalizeDeg(Math.round(rotatableArm.angle))}°`;
+      const armAligned = isEntityAligned(rotatableArm);
+      const armLimit = rotatableArm.limitFlashUntil && animTime < rotatableArm.limitFlashUntil;
+      dom.armAngle.textContent = `${Math.round(rotatableArm.angle)}°${armAligned ? " ✓" : ""}`;
+      dom.armAngle.classList.toggle("aligned", armAligned);
+      dom.armAngle.classList.toggle("limit-hit", Boolean(armLimit));
     } else {
       dom.armControls.classList.add("hidden");
     }
@@ -933,6 +1042,14 @@
     }
     for (const p of state.prisms) {
       if (p.rotatable && Math.hypot(lx - p.x, ly - p.y) <= hitRadius) return { kind: "node", node: p };
+    }
+    for (const arm of state.planetaryArms) {
+      if (!arm.rotatable) continue;
+      const pos = PlanetaryArmSystem.getWorldPos(state, arm, true);
+      const mountR = (arm.mount?.radius || 20) + 14;
+      if (Math.hypot(lx - pos.x, ly - pos.y) <= mountR) {
+        return { kind: "arm", node: arm };
+      }
     }
     if (
       state.spectroscope.rotatable &&
@@ -1180,11 +1297,32 @@
 
     for (const arm of state.planetaryArms) {
       const pos = PlanetaryArmSystem.getWorldPos(state, arm, true);
+      const isAligned = arm.aligned;
+      const isLimit = arm.limitFlashUntil && animTime < arm.limitFlashUntil;
+      const isHovered = hoveredNode && hoveredNode.kind === "arm" && hoveredNode.node.id === arm.id;
+
+      // Draw mechanical angle limits arc if defined
+      if (arm.rotatable && typeof arm.minAngle === "number" && typeof arm.maxAngle === "number") {
+        const effR = PlanetaryArmSystem.getEffectiveRadius(state, arm);
+        ctx.save();
+        ctx.strokeStyle = isLimit ? "rgba(244, 63, 94, 0.55)" : "rgba(212, 168, 83, 0.22)";
+        ctx.lineWidth = isLimit ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, effR, degToRad(arm.minAngle), degToRad(arm.maxAngle));
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Brass mechanical arm spoke
       ctx.save();
-      ctx.strokeStyle = "rgba(212, 168, 83, 0.45)";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = isAligned
+        ? "rgba(34, 197, 94, 0.8)"
+        : isLimit
+          ? "rgba(244, 63, 94, 0.8)"
+          : isHovered
+            ? "rgba(56, 189, 248, 0.8)"
+            : "rgba(212, 168, 83, 0.5)";
+      ctx.lineWidth = isAligned || isHovered ? 4 : 3;
       ctx.beginPath();
       ctx.moveTo(c.x, c.y);
       ctx.lineTo(pos.x, pos.y);
@@ -1202,6 +1340,35 @@
         ctx.arc(pos.x, pos.y, arm.mount.radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        ctx.restore();
+      }
+
+      // Alignment ring & live degree readout for rotatable arms
+      if (arm.rotatable) {
+        const mountR = (arm.mount?.radius || 18) + 6;
+        ctx.save();
+        if (isAligned) {
+          ctx.strokeStyle = "rgba(34, 197, 94, 0.85)";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, mountR, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (isHovered) {
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, mountR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = isAligned ? "#4ade80" : isLimit ? "#fb7185" : "#f3d48c";
+        ctx.font = "700 10px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(
+          `${Math.round(arm.angle)}°${isAligned ? " ✓" : ""}`,
+          pos.x,
+          pos.y - (arm.mount?.radius || 18) - 10
+        );
         ctx.restore();
       }
     }
@@ -1496,18 +1663,29 @@
   }
 
   // =========================================================================
-  // 8. INPUT CONTROLLER (PLAY CONTROLS)
+  // 8. INPUT CONTROLLER (PLAY CONTROLS + MOUSE DRAG + ANGLE SNAPPING)
   // =========================================================================
   const InputController = {
+    dragState: null,
+
+    unwrapNear(rawDeg, refDeg) {
+      let a = rawDeg;
+      while (a - refDeg > 180) a -= 360;
+      while (a - refDeg < -180) a += 360;
+      return a;
+    },
+
     rotateHit(hit, dir) {
       if (!hit || state.won) return;
       if (hit.kind === "spectroscope") {
         SpectroscopeSystem.rotate(state, dir);
+      } else if (hit.kind === "arm") {
+        PlanetaryArmSystem.rotateArm(state, hit.node, dir);
       } else {
         hit.node.angle = normalizeDeg(hit.node.angle + dir * 45);
         state.moves += 1;
+        SoundSystem.playRotate();
       }
-      SoundSystem.playRotate();
       OpticsEngine.recompute(state);
       updateUI();
       checkVictory();
@@ -1517,6 +1695,29 @@
       dom.canvas.addEventListener("pointermove", (e) => {
         if (!state) return;
         const pt = clientToLogical(e.clientX, e.clientY);
+
+        if (this.dragState) {
+          const { hit, center } = this.dragState;
+          const dist = Math.hypot(pt.x - center.x, pt.y - center.y);
+          if (dist > 14) {
+            const rawDeg = (Math.atan2(pt.y - center.y, pt.x - center.x) * 180) / Math.PI;
+            const unwrapped = this.unwrapNear(rawDeg, hit.node.angle);
+            let changed = false;
+            if (hit.kind === "arm") {
+              changed = PlanetaryArmSystem.setArmAngle(state, hit.node, unwrapped);
+            } else if (hit.kind === "spectroscope") {
+              changed = SpectroscopeSystem.setAngle(state, unwrapped);
+            }
+            if (changed) {
+              this.dragState.moved = true;
+              OpticsEngine.recompute(state);
+              updateUI();
+              checkVictory();
+            }
+          }
+          return;
+        }
+
         hoveredNode = findInteractiveNode(pt.x, pt.y);
         dom.canvas.style.cursor = hoveredNode ? "pointer" : "default";
       });
@@ -1525,7 +1726,23 @@
         if (!state || e.button === 2) return;
         const pt = clientToLogical(e.clientX, e.clientY);
         const hit = findInteractiveNode(pt.x, pt.y);
-        if (hit) this.rotateHit(hit, e.shiftKey ? -1 : 1);
+        if (!hit) return;
+
+        if (hit.kind === "arm" || hit.kind === "spectroscope") {
+          const center = hit.kind === "arm" ? state.level.orreryCenter : hit.node;
+          this.dragState = { hit, center, moved: false, shift: e.shiftKey };
+        } else {
+          this.rotateHit(hit, e.shiftKey ? -1 : 1);
+        }
+      });
+
+      window.addEventListener("pointerup", () => {
+        if (!this.dragState) return;
+        const { hit, moved, shift } = this.dragState;
+        this.dragState = null;
+        if (!moved) {
+          this.rotateHit(hit, shift ? -1 : 1);
+        }
       });
 
       dom.canvas.addEventListener("contextmenu", (e) => {
