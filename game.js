@@ -914,8 +914,9 @@
       const extraMoves = Math.max(0, state.moves - state.level.par);
       const movePenalty = extraMoves * 75;
       const timeRemaining = Math.max(0, (state.level.timeLimitSec || 120) - state.elapsedSec);
-      const timeBonus = Math.round(timeRemaining * 4);
-      return Math.max(250, base - movePenalty + timeBonus);
+      const timeBonus = Math.round(timeRemaining * 5);
+      const energyBonus = Math.round((state.energy || 0) * 3);
+      return Math.max(250, base - movePenalty + timeBonus + energyBonus);
     }
   };
 
@@ -1191,16 +1192,21 @@
     const lvl = state.level;
     const isLevelOne = lvl.id === 1;
     const isLevelTwo = lvl.id === 2;
+    const isLevelThree = lvl.id === 3;
     dom.victoryTitle.textContent = isLevelOne
       ? "Sector 01 Calibrated"
       : isLevelTwo
         ? "Sector 02 Complete — Retrograde Cleared"
-        : `${lvl.name.split(":")[0]} Calibrated`;
+        : isLevelThree
+          ? "Sector 03 Complete — Dual Lab Locked"
+          : `${lvl.name.split(":")[0]} Calibrated`;
     dom.victoryDesc.textContent = isLevelOne
       ? "First elemental lock activated! You have mastered the core Spectroscope workflow:"
       : isLevelTwo
         ? "Retrograde gauntlet cleared under pressure! Dual elemental locks engaged:"
-        : "Absorption spectrum matched and all elemental locks engaged:";
+        : isLevelThree
+          ? "Dual Spectrum Laboratory synchronized! Both beams and elemental gates activated simultaneously:"
+          : "Absorption spectrum matched and all elemental locks engaged:";
 
     const lockNames = state.elementLocks.map((l) => `${l.element} (${(COLOR_MAP[l.color] || COLOR_MAP.white).label})`).join(", ");
     const steps = isLevelOne
@@ -1215,11 +1221,17 @@
             { label: "2. Dual Dispersion", text: "Split starlight through the prism to align Carbon & Hydrogen simultaneously." },
             { label: "3. Lock Activation", text: `Engaged ${lockNames} with ${state.energy}% energy remaining.` }
           ]
-        : [
-            { label: "1. Arm Rotation", text: `Positioned arms & optics in ${state.moves} moves (Par ${lvl.par}).` },
-            { label: "2. Spectrum Alignment", text: "Matched 100% of required spectral absorption lines." },
-            { label: "3. Lock Activation", text: `Engaged ${lockNames}.` }
-          ];
+        : isLevelThree
+          ? [
+              { label: "1. Dual Epicycle Control", text: `Balanced Arm 1 & Arm 2 epicycles in ${state.moves} / ${state.maxAttempts} attempts.` },
+              { label: "2. Simultaneous Gates", text: "Matched BEAM α & BEAM β patterns to open H-Gate and O-Gate together." },
+              { label: "3. Score & Locks", text: `Engaged ${lockNames} (${state.energy}% energy, ${state.lastScore} pts).` }
+            ]
+          : [
+              { label: "1. Arm Rotation", text: `Positioned arms & optics in ${state.moves} moves (Par ${lvl.par}).` },
+              { label: "2. Spectrum Alignment", text: "Matched 100% of required spectral absorption lines." },
+              { label: "3. Lock Activation", text: `Engaged ${lockNames}.` }
+            ];
 
     dom.victoryRecap.innerHTML = "";
     for (const item of steps) {
@@ -2252,13 +2264,29 @@
       ctx.fill();
       ctx.stroke();
 
-      // Inner gate aperture bars (open when matched)
+      // Inner gate aperture bars (animated pulse when open or primed)
       ctx.strokeStyle = cInfo.hex;
       ctx.lineWidth = 2;
       if (g.open) {
+        const pulseR = GATE_RADIUS - 7 + Math.sin(animTime * 6) * 1.6;
         ctx.beginPath();
-        ctx.arc(0, 0, GATE_RADIUS - 7, 0, Math.PI * 2);
+        ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
         ctx.stroke();
+
+        ctx.strokeStyle = cInfo.glow;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, GATE_RADIUS + 5 + Math.sin(animTime * 5) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (g.primed) {
+        ctx.save();
+        ctx.rotate(animTime * 1.5);
+        ctx.strokeStyle = "#facc15";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, GATE_RADIUS - 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       } else {
         ctx.beginPath();
         ctx.moveTo(-8, -8);
