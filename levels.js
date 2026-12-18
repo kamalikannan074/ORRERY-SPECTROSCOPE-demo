@@ -74,10 +74,11 @@ window.ORRERY_LEVELS = [
         angle: 120,
         stepDeg: 45,
         speedDegPerSec: -34,
+        reversePeriodSec: 4.5,
         rotatable: false,
         tidal: false,
         retrograde: true,
-        mount: { type: "blocker", radius: 22, label: "Phobos ↺" }
+        mount: { type: "blocker", radius: 22, label: "Phobos" }
       },
       {
         id: "arm-pro",
@@ -85,9 +86,10 @@ window.ORRERY_LEVELS = [
         angle: 300,
         stepDeg: 45,
         speedDegPerSec: 22,
+        reversePeriodSec: 6,
         rotatable: false,
         tidal: false,
-        mount: { type: "blocker", radius: 24, label: "Deimos ↻" }
+        mount: { type: "blocker", radius: 24, label: "Deimos" }
       }
     ],
     epicycles: [
@@ -147,6 +149,7 @@ window.ORRERY_LEVELS = [
         angle: 180,
         stepDeg: 45,
         speedDegPerSec: 16,
+        reversePeriodSec: 7,
         rotatable: false,
         tidal: false,
         mount: { type: "node", radius: 11, label: "Deferent" }

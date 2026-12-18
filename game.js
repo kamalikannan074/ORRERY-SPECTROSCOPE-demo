@@ -160,7 +160,17 @@
     update(state, dt) {
       for (const arm of state.planetaryArms) {
         if (arm.speedDegPerSec) {
-          arm.angle = normalizeDeg(arm.angle + arm.speedDegPerSec * dt);
+          if (arm.reversePeriodSec && arm.reversePeriodSec > 0) {
+            arm.reverseTimer = (arm.reverseTimer || 0) + dt;
+            if (arm.reverseTimer >= arm.reversePeriodSec) {
+              arm.reverseTimer -= arm.reversePeriodSec;
+              arm.direction = -(arm.direction || 1);
+              arm.retrograde = (arm.speedDegPerSec * arm.direction) < 0;
+              arm.reverseFlashUntil = animTime + 0.45;
+            }
+          }
+          const dir = arm.direction || 1;
+          arm.angle = normalizeDeg(arm.angle + arm.speedDegPerSec * dir * dt);
           arm.displayAngle = arm.angle;
         } else {
           const isClamped = typeof arm.minAngle === "number" && typeof arm.maxAngle === "number";
@@ -966,6 +976,9 @@
       spectroscope: { ...lvl.spectroscope, displayAngle: lvl.spectroscope.angle },
       planetaryArms: (lvl.planetaryArms || []).map((a) => ({
         ...a,
+        direction: 1,
+        reverseTimer: 0,
+        reverseFlashUntil: 0,
         displayAngle: a.angle
       })),
       epicycles: (lvl.epicycles || []).map((e) => ({
@@ -1582,7 +1595,21 @@
       ctx.restore();
 
       if (arm.mount?.type === "blocker") {
-        drawMoonBody(pos.x, pos.y, arm.mount.radius, arm.mount.label);
+        const dirSymbol = arm.speedDegPerSec
+          ? (arm.speedDegPerSec * (arm.direction || 1) < 0 ? " ↺" : " ↻")
+          : "";
+        const baseLabel = (arm.mount.label || "").replace(/\s*[↺↻]$/, "");
+        drawMoonBody(pos.x, pos.y, arm.mount.radius, `${baseLabel}${dirSymbol}`);
+
+        if (arm.reverseFlashUntil && animTime < arm.reverseFlashUntil) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(244, 63, 94, 0.85)";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, arm.mount.radius + 9, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       } else if (arm.mount?.type === "node") {
         ctx.save();
         ctx.fillStyle = "#1e293b";
