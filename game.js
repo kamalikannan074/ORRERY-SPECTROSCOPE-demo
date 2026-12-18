@@ -64,7 +64,11 @@
     btnReplay: document.getElementById("btn-replay"),
     btnNextSector: document.getElementById("btn-next-sector"),
     failModal: document.getElementById("fail-modal"),
+    failTitle: document.getElementById("fail-title"),
     failDesc: document.getElementById("fail-desc"),
+    failEnergy: document.getElementById("fail-energy"),
+    failAttempts: document.getElementById("fail-attempts"),
+    failLocks: document.getElementById("fail-locks"),
     btnFailRetry: document.getElementById("btn-fail-retry"),
     btnFailMenu: document.getElementById("btn-fail-menu"),
     levelsModal: document.getElementById("levels-modal"),
@@ -1052,11 +1056,20 @@
     updateUI();
   }
 
+  function restartCurrentLevel() {
+    loadLevel(ProgressionSystem.currentLevelIdx);
+  }
+
   function failLevel(reason) {
     if (!state || state.won || state.failed) return;
     state.failed = true;
     SoundSystem.playLimit();
+    const lockedCount = state.elementLocks.filter((l) => l.locked).length;
+    if (dom.failTitle) dom.failTitle.textContent = `${state.level.name.split(":")[0]} Unstable`;
     if (dom.failDesc) dom.failDesc.textContent = reason;
+    if (dom.failEnergy) dom.failEnergy.textContent = `${state.energy}%`;
+    if (dom.failAttempts) dom.failAttempts.textContent = `${state.moves} / ${state.maxAttempts}`;
+    if (dom.failLocks) dom.failLocks.textContent = `${lockedCount} / ${state.elementLocks.length}`;
     if (dom.failModal) dom.failModal.classList.remove("hidden");
     updateUI();
   }
@@ -1097,10 +1110,17 @@
   function showVictoryModal() {
     const lvl = state.level;
     const isLevelOne = lvl.id === 1;
-    dom.victoryTitle.textContent = isLevelOne ? "Sector 01 Calibrated" : `${lvl.name.split(":")[0]} Calibrated`;
+    const isLevelTwo = lvl.id === 2;
+    dom.victoryTitle.textContent = isLevelOne
+      ? "Sector 01 Calibrated"
+      : isLevelTwo
+        ? "Sector 02 Complete — Retrograde Cleared"
+        : `${lvl.name.split(":")[0]} Calibrated`;
     dom.victoryDesc.textContent = isLevelOne
       ? "First elemental lock activated! You have mastered the core Spectroscope workflow:"
-      : "Absorption spectrum matched and all elemental locks engaged:";
+      : isLevelTwo
+        ? "Retrograde gauntlet cleared under pressure! Dual elemental locks engaged:"
+        : "Absorption spectrum matched and all elemental locks engaged:";
 
     const lockNames = state.elementLocks.map((l) => `${l.element} (${(COLOR_MAP[l.color] || COLOR_MAP.white).label})`).join(", ");
     const steps = isLevelOne
@@ -1109,11 +1129,17 @@
           { label: "2. Spectrum Alignment", text: "Aligned the Hydrogen (656nm Red) absorption pattern in the Spectrograph." },
           { label: "3. Lock Activation", text: `Activated ${lockNames} lock at 100% intensity.` }
         ]
-      : [
-          { label: "1. Arm Rotation", text: `Positioned arms & optics in ${state.moves} moves (Par ${lvl.par}).` },
-          { label: "2. Spectrum Alignment", text: "Matched 100% of required spectral absorption lines." },
-          { label: "3. Lock Activation", text: `Engaged ${lockNames}.` }
-        ];
+      : isLevelTwo
+        ? [
+            { label: "1. Retrograde Timing", text: `Navigated Phobos, Deimos & Nyx in ${state.moves} / ${state.maxAttempts} attempts.` },
+            { label: "2. Dual Dispersion", text: "Split starlight through the prism to align Carbon & Hydrogen simultaneously." },
+            { label: "3. Lock Activation", text: `Engaged ${lockNames} with ${state.energy}% energy remaining.` }
+          ]
+        : [
+            { label: "1. Arm Rotation", text: `Positioned arms & optics in ${state.moves} moves (Par ${lvl.par}).` },
+            { label: "2. Spectrum Alignment", text: "Matched 100% of required spectral absorption lines." },
+            { label: "3. Lock Activation", text: `Engaged ${lockNames}.` }
+          ];
 
     dom.victoryRecap.innerHTML = "";
     for (const item of steps) {
@@ -2325,7 +2351,7 @@
 
       dom.btnPrev.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx - 1));
       dom.btnNext.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx + 1));
-      dom.btnReset.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx));
+      dom.btnReset.addEventListener("click", () => restartCurrentLevel());
 
       dom.btnLevels.addEventListener("click", () => {
         renderLevelsGrid();
@@ -2337,12 +2363,12 @@
       dom.btnCloseHelp.addEventListener("click", () => dom.helpModal.classList.add("hidden"));
       dom.btnStartPlaying.addEventListener("click", () => dom.helpModal.classList.add("hidden"));
 
-      dom.btnReplay.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx));
+      dom.btnReplay.addEventListener("click", () => restartCurrentLevel());
       dom.btnNextSector.addEventListener("click", () => {
         const nextIdx = (ProgressionSystem.currentLevelIdx + 1) % LEVELS.length;
         loadLevel(nextIdx);
       });
-      dom.btnFailRetry.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx));
+      dom.btnFailRetry.addEventListener("click", () => restartCurrentLevel());
       dom.btnFailMenu.addEventListener("click", () => {
         dom.failModal.classList.add("hidden");
         openMainMenu();
@@ -2379,7 +2405,7 @@
         if (!state) return;
         const k = e.key.toLowerCase();
         if (k === "r") {
-          loadLevel(ProgressionSystem.currentLevelIdx);
+          restartCurrentLevel();
         } else if (k === "q") {
           if (SpectroscopeSystem.rotate(state, -1)) {
             OpticsEngine.recompute(state);

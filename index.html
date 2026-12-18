@@ -201,9 +201,23 @@
       <div class="modal-badge modal-badge-fail">CALIBRATION ABORTED</div>
       <h2 id="fail-title">Sector Unstable</h2>
       <p id="fail-desc" class="modal-desc">Energy depleted or alignment window expired.</p>
+      <div class="modal-metrics modal-metrics-3">
+        <div class="metric">
+          <span class="metric-label">Energy</span>
+          <span id="fail-energy" class="metric-value">0%</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Attempts</span>
+          <span id="fail-attempts" class="metric-value">0 / 0</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Locks</span>
+          <span id="fail-locks" class="metric-value">0 / 0</span>
+        </div>
+      </div>
       <div class="modal-actions">
         <button id="btn-fail-menu" class="btn btn-secondary">Main Menu</button>
-        <button id="btn-fail-retry" class="btn btn-primary">Retry Sector</button>
+        <button id="btn-fail-retry" class="btn btn-primary">Restart Sector</button>
       </div>
     </div>
   </div>
