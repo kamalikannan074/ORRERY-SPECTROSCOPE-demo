@@ -1491,12 +1491,27 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(sx, sy, sw, sh);
 
-    // Compute live arm-driven spectral shift from spectroscope + rotatable arm angles
-    const activeArm = state.planetaryArms.find((a) => a.rotatable);
-    const activeEpi = state.epicycles.find((e) => e.rotatable);
-    const armAngle = activeArm ? activeArm.displayAngle : activeEpi ? activeEpi.displayAngle : 0;
+    // Compute live arm-driven spectral shift from spectroscope + moving/rotatable planetary & epicycle arms
+    const activeArm = state.planetaryArms.find((a) => a.rotatable) || state.planetaryArms.find((a) => a.speedDegPerSec);
+    const activeEpi = state.epicycles.find((e) => e.rotatable) || state.epicycles.find((e) => e.speedDegPerSec);
+    const movingArmSum = state.planetaryArms
+      .filter((a) => a.speedDegPerSec)
+      .reduce((acc, a) => acc + a.displayAngle, 0);
+    const armAngle = (activeArm ? activeArm.displayAngle : 0) + (activeEpi ? activeEpi.displayAngle * 0.5 : 0) + movingArmSum * 0.35;
     const combinedDeg = normalizeDeg(state.spectroscope.displayAngle + armAngle);
-    const armShift = ((combinedDeg % 360) / 360 - 0.5) * 0.18;
+    const armShift = Math.sin(degToRad(combinedDeg)) * 0.1;
+
+    // Live moving-arm phase cursor on the Spectrograph when moving arms are active
+    const hasMovingArm = state.planetaryArms.some((a) => a.speedDegPerSec) || state.epicycles.some((e) => e.speedDegPerSec);
+    if (hasMovingArm) {
+      const cursorX = sx + (0.5 + Math.sin(degToRad(combinedDeg)) * 0.44) * sw;
+      ctx.strokeStyle = "rgba(212, 168, 83, 0.75)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cursorX, sy - 2);
+      ctx.lineTo(cursorX, sy + sh + 2);
+      ctx.stroke();
+    }
 
     // Target absorption/emission patterns per elemental lock + arm-reactive shifting lines
     state.elementLocks.forEach((lock) => {
