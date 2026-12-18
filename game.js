@@ -137,13 +137,31 @@
     update(state, dt) {
       const cfg = state.level.tideCycles;
       if (!cfg || !cfg.enabled) return;
+      const prevDir = this.getCurrentDirection(state);
       state.tideTime += dt;
+      const nextDir = this.getCurrentDirection(state);
+      state.tidePhaseName = nextDir >= 0 ? "FLOOD" : "EBB";
+      state.tideCurrentDir = nextDir;
+      if (prevDir !== nextDir) {
+        state.tideReverseFlashUntil = animTime + 0.5;
+      }
+    },
+    getPhaseAngle(state) {
+      const cfg = state.level.tideCycles;
+      if (!cfg || !cfg.enabled) return 0;
+      const omega = (Math.PI * 2) / (cfg.periodSec || 10);
+      return state.tideTime * omega + (cfg.phaseOffset || 0);
+    },
+    getCurrentDirection(state) {
+      const cfg = state.level.tideCycles;
+      if (!cfg || !cfg.enabled) return 1;
+      // Derivative of sin(phase) is cos(phase): >= 0 is Flood (rising), < 0 is Ebb (falling)
+      return Math.cos(this.getPhaseAngle(state)) >= 0 ? 1 : -1;
     },
     getNormalized(state) {
       const cfg = state.level.tideCycles;
       if (!cfg || !cfg.enabled) return 0.5;
-      const omega = (Math.PI * 2) / (cfg.periodSec || 10);
-      return 0.5 + 0.5 * Math.sin(state.tideTime * omega + (cfg.phaseOffset || 0));
+      return 0.5 + 0.5 * Math.sin(this.getPhaseAngle(state));
     },
     getScale(state) {
       const cfg = state.level.tideCycles;
@@ -968,6 +986,9 @@
       moves: 0,
       elapsedSec: 0,
       tideTime: 0,
+      tideCurrentDir: 1,
+      tidePhaseName: "FLOOD",
+      tideReverseFlashUntil: 0,
       paused: false,
       won: false,
       lastScore: 0,
@@ -1112,13 +1133,16 @@
       dom.armControls.classList.add("hidden");
     }
 
-    // Tide indicator
+    // Tide indicator (Ebb & Flood intervals)
     if (lvl.tideCycles && lvl.tideCycles.enabled) {
       dom.tideIndicator.classList.remove("hidden");
       const norm = TideCycleSystem.getNormalized(state);
       const scale = TideCycleSystem.getScale(state);
+      const dir = TideCycleSystem.getCurrentDirection(state);
+      const phaseLabel = dir >= 0 ? "FLOOD ↗" : "EBB ↙";
       dom.tideBarFill.style.width = `${Math.round(norm * 100)}%`;
-      dom.tideValue.textContent = `${scale.toFixed(2)}x`;
+      dom.tideBarFill.classList.toggle("ebb", dir < 0);
+      dom.tideValue.textContent = `${phaseLabel} ${scale.toFixed(2)}x`;
     } else {
       dom.tideIndicator.classList.add("hidden");
     }
@@ -1530,16 +1554,45 @@
 
     for (const arm of state.planetaryArms) {
       const effR = PlanetaryArmSystem.getEffectiveRadius(state, arm);
+      const tideDir = TideCycleSystem.getCurrentDirection(state);
+      const isTideReversing = arm.tidal && state.tideReverseFlashUntil && animTime < state.tideReverseFlashUntil;
       ctx.strokeStyle = arm.retrograde
         ? "rgba(244, 63, 94, 0.35)"
         : arm.tidal
-          ? "rgba(56, 189, 248, 0.38)"
+          ? isTideReversing
+            ? "rgba(250, 204, 21, 0.75)"
+            : tideDir >= 0
+              ? "rgba(56, 189, 248, 0.42)"
+              : "rgba(251, 113, 133, 0.42)"
           : "rgba(212, 168, 83, 0.38)";
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = isTideReversing ? 2.6 : 1.8;
       ctx.setLineDash([10, 6]);
       ctx.beginPath();
       ctx.arc(c.x, c.y, effR, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Draw directional Ebb/Flood tide current chevrons on tidal orbital rings
+      if (arm.tidal && state.level.tideCycles?.enabled) {
+        ctx.setLineDash([]);
+        const chevronCount = 6;
+        const spin = animTime * 0.45 * tideDir;
+        for (let i = 0; i < chevronCount; i++) {
+          const theta = spin + (i / chevronCount) * Math.PI * 2;
+          const ax = c.x + Math.cos(theta) * effR;
+          const ay = c.y + Math.sin(theta) * effR;
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(theta + (tideDir >= 0 ? Math.PI / 2 : -Math.PI / 2));
+          ctx.strokeStyle = tideDir >= 0 ? "rgba(56, 189, 248, 0.75)" : "rgba(251, 113, 133, 0.75)";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-4, -3);
+          ctx.lineTo(3, 0);
+          ctx.lineTo(-4, 3);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
     }
     ctx.restore();
   }

@@ -456,6 +456,10 @@ body {
   transition: width 0.08s linear;
 }
 
+.tide-bar-fill.ebb {
+  background: linear-gradient(90deg, #d97706, #fb7185);
+}
+
 .tide-value {
   font-family: var(--font-mono);
   font-size: 0.72rem;
