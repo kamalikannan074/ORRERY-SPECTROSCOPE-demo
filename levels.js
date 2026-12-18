@@ -128,13 +128,13 @@ window.ORRERY_LEVELS = [
   },
   {
     id: 3,
-    name: "Sector 03: Chromatic Epicycle",
-    subtitle: "Disperse starlight to lock Hydrogen (Red), Carbon (Green), and Oxygen (Blue).",
+    name: "Sector 03: Dual Spectrum Laboratory",
+    subtitle: "Control two independent epicycle arms and route dispersed wavelengths through the Elemental Gates.",
     par: 2,
-    maxAttempts: 7,
+    maxAttempts: 8,
     energyPenalty: 20,
-    baseScore: 1500,
-    timeLimitSec: 70,
+    baseScore: 1650,
+    timeLimitSec: 75,
     orreryCenter: { x: 500, y: 300 },
     decorativeRings: [100, 175, 245],
     spectroscope: {
@@ -150,27 +150,49 @@ window.ORRERY_LEVELS = [
     },
     planetaryArms: [
       {
-        id: "arm-beta",
-        radius: 210,
-        angle: 180,
+        id: "arm-lab-a",
+        radius: 175,
+        angle: 315,
         stepDeg: 45,
-        speedDegPerSec: 16,
-        reversePeriodSec: 7,
+        speedDegPerSec: 18,
+        reversePeriodSec: 6.5,
         rotatable: false,
         tidal: false,
-        mount: { type: "node", radius: 11, label: "Deferent" }
+        mount: { type: "node", radius: 10, label: "Arm A" }
+      },
+      {
+        id: "arm-lab-b",
+        radius: 175,
+        angle: 45,
+        stepDeg: 45,
+        speedDegPerSec: -22,
+        reversePeriodSec: 5.5,
+        rotatable: false,
+        tidal: false,
+        retrograde: true,
+        mount: { type: "node", radius: 10, label: "Arm B" }
       }
     ],
     epicycles: [
       {
-        id: "epi-1",
-        parentArmId: "arm-beta",
-        radius: 48,
+        id: "epi-lab-a",
+        parentArmId: "arm-lab-a",
+        radius: 44,
         angle: 0,
         stepDeg: 45,
         rotatable: true,
-        speedDegPerSec: 48,
-        body: { type: "blocker", radius: 20, label: "Epicycle" }
+        speedDegPerSec: 42,
+        body: { type: "blocker", radius: 18, label: "Epicycle A" }
+      },
+      {
+        id: "epi-lab-b",
+        parentArmId: "arm-lab-b",
+        radius: 44,
+        angle: 180,
+        stepDeg: 45,
+        rotatable: true,
+        speedDegPerSec: -46,
+        body: { type: "blocker", radius: 18, label: "Epicycle B" }
       }
     ],
     tideCycles: { enabled: false },
@@ -179,14 +201,18 @@ window.ORRERY_LEVELS = [
       { x: 640, y: 300, angle: 270, rotatable: true }
     ],
     filters: [],
+    gates: [
+      { id: "gate-h", x: 725, y: 215, color: "red", element: "Hydrogen", label: "H-Gate" },
+      { id: "gate-o", x: 725, y: 385, color: "blue", element: "Oxygen", label: "O-Gate" }
+    ],
     blockers: [],
     absorptionSpectrum: {
       bands: ["red", "green", "blue"]
     },
     elementLocks: [
-      { id: "lock-h3", x: 790, y: 150, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)", pattern: [0.12, 0.22, 0.78] },
+      { id: "lock-h3", x: 815, y: 125, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)", pattern: [0.12, 0.22, 0.78] },
       { id: "lock-c3", x: 845, y: 300, element: "Carbon", color: "green", wavelengthNm: 517, label: "Carbon (Green)", pattern: [0.48, 0.57, 0.66] },
-      { id: "lock-o3", x: 790, y: 450, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)", pattern: [0.58, 0.80, 0.90] }
+      { id: "lock-o3", x: 815, y: 475, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)", pattern: [0.58, 0.80, 0.90] }
     ]
   },
   {

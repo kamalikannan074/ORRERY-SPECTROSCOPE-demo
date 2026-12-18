@@ -6,6 +6,7 @@
   const MIRROR_HALF_LEN = 28;
   const PRISM_RADIUS = 24;
   const FILTER_RADIUS = 20;
+  const GATE_RADIUS = 22;
   const LOCK_RADIUS = 25;
   const SPECTRO_RADIUS = 24;
   const MAX_BOUNCES = 16;
@@ -477,6 +478,10 @@
         lock.locked = false;
         lock.mismatchColor = null;
       }
+      for (const g of state.gates) {
+        g.open = false;
+        g.blocked = false;
+      }
 
       const blockers = this.collectDynamicBlockers(state);
       const spec = state.spectroscope;
@@ -528,6 +533,14 @@
           const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, f.x, f.y, FILTER_RADIUS);
           if (hit && (!bestHit || hit.t < bestHit.t)) {
             bestHit = { ...hit, type: "filter", obj: f };
+          }
+        }
+
+        for (const g of state.gates) {
+          if (ray.ignoreId === g.id) continue;
+          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, g.x, g.y, GATE_RADIUS);
+          if (hit && (!bestHit || hit.t < bestHit.t)) {
+            bestHit = { ...hit, type: "gate", obj: g };
           }
         }
 
@@ -620,6 +633,25 @@
               bounces: ray.bounces + 1,
               ignoreId: f.id
             });
+          }
+        } else if (bestHit.type === "gate") {
+          const g = bestHit.obj;
+          if (ray.color === g.color) {
+            g.open = true;
+            queue.push({
+              ox: g.x + ray.dx * (GATE_RADIUS + 1),
+              oy: g.y + ray.dy * (GATE_RADIUS + 1),
+              dx: ray.dx,
+              dy: ray.dy,
+              color: ray.color,
+              bounces: ray.bounces + 1,
+              ignoreId: g.id
+            });
+          } else {
+            g.blocked = true;
+            const expectedLabel = (COLOR_MAP[g.color] || COLOR_MAP.white).label;
+            const gotLabel = (COLOR_MAP[ray.color] || COLOR_MAP.white).label;
+            state.mismatchWarning = `${g.label || g.element} Gate requires ${expectedLabel} (got ${gotLabel})`;
           }
         } else if (bestHit.type === "lock") {
           const lock = bestHit.obj;
@@ -1037,6 +1069,13 @@
         ...f,
         id: `filter-${i}`
       })),
+      gates: (lvl.gates || []).map((g, i) => ({
+        ...g,
+        id: g.id || `gate-${i}`,
+        open: false,
+        blocked: false
+      })),
+      activeEpicycleIdx: 0,
       blockers: (lvl.blockers || []).map((b, i) => ({
         ...b,
         id: `blocker-${i}`
@@ -1400,6 +1439,7 @@
     drawPlanetaryArmsAndEpicycles();
     drawStaticBlockers();
     drawFilters();
+    drawGates();
     drawElementLocks();
     drawPrisms();
     drawMirrors();
@@ -1816,17 +1856,19 @@
       }
 
       if (epi.rotatable) {
+        const rotEpis = state.epicycles.filter((e) => e.rotatable);
+        const isSelected = rotEpis[state.activeEpicycleIdx]?.id === epi.id;
         const isHovered = hoveredNode && hoveredNode.kind === "epicycle" && hoveredNode.node.id === epi.id;
         const bodyR = (epi.body?.radius || 14) + 5;
         ctx.save();
-        if (isHovered) {
-          ctx.strokeStyle = "rgba(56, 189, 248, 0.8)";
+        if (isHovered || isSelected) {
+          ctx.strokeStyle = isHovered ? "rgba(56, 189, 248, 0.85)" : "rgba(212, 168, 83, 0.8)";
           ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.arc(info.x, info.y, bodyR, 0, Math.PI * 2);
           ctx.stroke();
         }
-        ctx.fillStyle = "#f3d48c";
+        ctx.fillStyle = isSelected ? "#fae5b0" : "#f3d48c";
         ctx.font = "700 9px monospace";
         ctx.textAlign = "center";
         ctx.fillText(`${Math.round(normalizeDeg(epi.angle))}°`, info.x, info.y - bodyR - 4);
@@ -2059,6 +2101,57 @@
     }
   }
 
+  function drawGates() {
+    for (const g of state.gates) {
+      const cInfo = COLOR_MAP[g.color] || COLOR_MAP.white;
+      ctx.save();
+      ctx.translate(g.x, g.y);
+
+      // Octagonal brass gate frame
+      ctx.fillStyle = g.open
+        ? cInfo.glow.replace(/0\.\d+/, "0.22")
+        : g.blocked
+          ? "rgba(244, 63, 94, 0.16)"
+          : "rgba(15, 23, 42, 0.88)";
+      ctx.strokeStyle = g.blocked ? "#fb7185" : g.open ? cInfo.hex : "#d4a853";
+      ctx.lineWidth = g.open ? 2.8 : 2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = Math.cos(a) * GATE_RADIUS;
+        const py = Math.sin(a) * GATE_RADIUS;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner gate aperture bars (open when matched)
+      ctx.strokeStyle = cInfo.hex;
+      ctx.lineWidth = 2;
+      if (g.open) {
+        ctx.beginPath();
+        ctx.arc(0, 0, GATE_RADIUS - 7, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-8, -8);
+        ctx.lineTo(8, 8);
+        ctx.moveTo(8, -8);
+        ctx.lineTo(-8, 8);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = g.open ? "#f8fafc" : "#cbd5e1";
+      ctx.font = "700 9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(g.label || g.element, 0, GATE_RADIUS + 13);
+
+      ctx.restore();
+    }
+  }
+
   function drawElementLocks() {
     for (const lock of state.elementLocks) {
       const cInfo = COLOR_MAP[lock.color] || COLOR_MAP.white;
@@ -2212,13 +2305,14 @@
       updateUI();
     },
 
-    rotateArmByArrow(dir) {
+    rotateArmByArrow(dir, useSecondary = false) {
       if (!state || state.won || state.failed) return;
       const rotArm = state.planetaryArms.find((a) => a.rotatable);
-      const rotEpi = state.epicycles.find((e) => e.rotatable);
+      const rotEpis = state.epicycles.filter((e) => e.rotatable);
       let changed = false;
-      if (rotEpi && !rotArm) {
-        changed = EpicycleSystem.rotateEpicycle(state, rotEpi, dir);
+      if (rotEpis.length && !rotArm) {
+        const idx = useSecondary && rotEpis.length > 1 ? 1 : (state.activeEpicycleIdx % rotEpis.length);
+        changed = EpicycleSystem.rotateEpicycle(state, rotEpis[idx], dir);
       } else if (rotArm) {
         changed = PlanetaryArmSystem.rotateArm(state, rotArm, dir);
       } else {
@@ -2440,12 +2534,18 @@
           dom.levelsModal.classList.add("hidden");
           dom.helpModal.classList.add("hidden");
           dom.creditsModal.classList.add("hidden");
+        } else if (e.key === "Tab") {
+          const rotEpis = state.epicycles.filter((ep) => ep.rotatable);
+          if (rotEpis.length > 1) {
+            e.preventDefault();
+            state.activeEpicycleIdx = (state.activeEpicycleIdx + 1) % rotEpis.length;
+          }
         } else if (e.key === "ArrowLeft") {
           e.preventDefault();
-          this.rotateArmByArrow(-1);
+          this.rotateArmByArrow(-1, e.shiftKey);
         } else if (e.key === "ArrowRight") {
           e.preventDefault();
-          this.rotateArmByArrow(1);
+          this.rotateArmByArrow(1, e.shiftKey);
         } else if (e.key === "ArrowUp") {
           e.preventDefault();
           if (SpectroscopeSystem.rotate(state, 1)) {
