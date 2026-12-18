@@ -146,7 +146,11 @@ window.ORRERY_LEVELS = [
       maxAngle: 45,
       targetAngles: [0],
       rotatable: true,
-      color: "white"
+      color: "white",
+      dualBeams: [
+        { id: "beam-alpha", label: "BEAM α", angleOffset: 0, color: "white", pattern: [0.12, 0.22, 0.48, 0.66] },
+        { id: "beam-beta", label: "BEAM β", angleOffset: 45, color: "blue", pattern: [0.58, 0.80, 0.90] }
+      ]
     },
     planetaryArms: [
       {
@@ -201,7 +205,7 @@ window.ORRERY_LEVELS = [
     filters: [],
     gates: [
       { id: "gate-h", x: 725, y: 215, color: "red", element: "Hydrogen", label: "H-Gate" },
-      { id: "gate-o", x: 725, y: 385, color: "blue", element: "Oxygen", label: "O-Gate" }
+      { id: "gate-o", x: 625, y: 425, color: "blue", element: "Oxygen", label: "O-Gate" }
     ],
     blockers: [],
     absorptionSpectrum: {
@@ -210,7 +214,7 @@ window.ORRERY_LEVELS = [
     elementLocks: [
       { id: "lock-h3", x: 815, y: 125, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)", pattern: [0.12, 0.22, 0.78] },
       { id: "lock-c3", x: 845, y: 300, element: "Carbon", color: "green", wavelengthNm: 517, label: "Carbon (Green)", pattern: [0.48, 0.57, 0.66] },
-      { id: "lock-o3", x: 815, y: 475, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)", pattern: [0.58, 0.80, 0.90] }
+      { id: "lock-o3", x: 700, y: 500, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)", pattern: [0.58, 0.80, 0.90] }
     ]
   },
   {

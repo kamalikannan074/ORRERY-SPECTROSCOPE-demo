@@ -409,14 +409,23 @@
       ctx.fill();
       ctx.stroke();
 
-      // Collimator barrel
-      ctx.fillStyle = cInfo.hex;
-      ctx.beginPath();
-      ctx.moveTo(SPECTRO_RADIUS - 4, -6);
-      ctx.lineTo(SPECTRO_RADIUS + 8, 0);
-      ctx.lineTo(SPECTRO_RADIUS - 4, 6);
-      ctx.closePath();
-      ctx.fill();
+      // Collimator barrel(s)
+      const beamDefs = Array.isArray(spec.dualBeams) && spec.dualBeams.length
+        ? spec.dualBeams
+        : [{ angleOffset: 0, color: spec.color }];
+      for (const bd of beamDefs) {
+        const bInfo = COLOR_MAP[bd.color] || COLOR_MAP.white;
+        ctx.save();
+        ctx.rotate(degToRad(bd.angleOffset || 0));
+        ctx.fillStyle = bInfo.hex;
+        ctx.beginPath();
+        ctx.moveTo(SPECTRO_RADIUS - 4, -6);
+        ctx.lineTo(SPECTRO_RADIUS + 8, 0);
+        ctx.lineTo(SPECTRO_RADIUS - 4, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
 
       ctx.restore();
     }
@@ -493,19 +502,25 @@
 
       const blockers = this.collectDynamicBlockers(state);
       const spec = state.spectroscope;
-      const rad = degToRad(spec.angle);
-      const dx = Math.cos(rad);
-      const dy = Math.sin(rad);
+      const beamDefs = Array.isArray(spec.dualBeams) && spec.dualBeams.length
+        ? spec.dualBeams
+        : [{ id: "beam-primary", angleOffset: 0, color: spec.color }];
 
-      const queue = [{
-        ox: spec.x + dx * (SPECTRO_RADIUS + 2),
-        oy: spec.y + dy * (SPECTRO_RADIUS + 2),
-        dx,
-        dy,
-        color: spec.color,
-        bounces: 0,
-        ignoreId: "spectroscope"
-      }];
+      const queue = beamDefs.map((bd) => {
+        const rad = degToRad(spec.angle + (bd.angleOffset || 0));
+        const dx = Math.cos(rad);
+        const dy = Math.sin(rad);
+        return {
+          ox: spec.x + dx * (SPECTRO_RADIUS + 2),
+          oy: spec.y + dy * (SPECTRO_RADIUS + 2),
+          dx,
+          dy,
+          color: bd.color,
+          beamId: bd.id,
+          bounces: 0,
+          ignoreId: "spectroscope"
+        };
+      });
 
       let rayCount = 0;
       while (queue.length > 0 && rayCount < MAX_RAYS) {
@@ -1584,10 +1599,12 @@
   }
 
   function drawCanvasSpectrumDisplay() {
+    const dualBeams = state.spectroscope.dualBeams;
+    const isDual = Array.isArray(dualBeams) && dualBeams.length > 1;
     const x = 16;
     const y = 16;
-    const w = 212;
-    const h = 52;
+    const w = 228;
+    const h = isDual ? 74 : 52;
 
     ctx.save();
     ctx.fillStyle = "rgba(9, 14, 26, 0.86)";
@@ -1601,11 +1618,80 @@
     ctx.fillStyle = "#d4a853";
     ctx.font = "700 9px monospace";
     ctx.textAlign = "left";
-    ctx.fillText("SPECTROGRAPH", x + 10, y + 15);
+    ctx.fillText(isDual ? "DUAL SPECTROGRAPH" : "SPECTROGRAPH", x + 10, y + 15);
 
     ctx.fillStyle = state.spectrumMatchPct === 100 ? "#22c55e" : "#38bdf8";
     ctx.textAlign = "right";
     ctx.fillText(`${state.spectrumMatchPct}% LOCK`, x + w - 10, y + 15);
+
+    const activeArm = state.planetaryArms.find((a) => a.rotatable) || state.planetaryArms.find((a) => a.speedDegPerSec);
+    const activeEpi = state.epicycles.find((e) => e.rotatable) || state.epicycles.find((e) => e.speedDegPerSec);
+    const movingArmSum = state.planetaryArms
+      .filter((a) => a.speedDegPerSec)
+      .reduce((acc, a) => acc + a.displayAngle, 0);
+    const armAngle = (activeArm ? activeArm.displayAngle : 0) + (activeEpi ? activeEpi.displayAngle * 0.5 : 0) + movingArmSum * 0.35;
+    const combinedDeg = normalizeDeg(state.spectroscope.displayAngle + armAngle);
+    const armShift = Math.sin(degToRad(combinedDeg)) * 0.1;
+
+    if (isDual) {
+      dualBeams.forEach((bd, rowIdx) => {
+        const sx = x + 52;
+        const sy = y + 23 + rowIdx * 23;
+        const sw = w - 62;
+        const sh = 16;
+        const bInfo = COLOR_MAP[bd.color] || COLOR_MAP.white;
+
+        ctx.fillStyle = bInfo.hex;
+        ctx.font = "700 8px monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(bd.label || `BEAM ${rowIdx + 1}`, x + 10, sy + 11);
+
+        const grad = ctx.createLinearGradient(sx, 0, sx + sw, 0);
+        if (bd.color === "white") {
+          grad.addColorStop(0, "rgba(244, 63, 94, 0.34)");
+          grad.addColorStop(0.5, "rgba(34, 197, 94, 0.34)");
+          grad.addColorStop(1, "rgba(56, 189, 248, 0.34)");
+        } else {
+          grad.addColorStop(0, "rgba(15, 23, 42, 0.65)");
+          grad.addColorStop(0.5, bInfo.glow.replace(/0\.\d+/, "0.38"));
+          grad.addColorStop(1, "rgba(15, 23, 42, 0.65)");
+        }
+        ctx.fillStyle = grad;
+        ctx.fillRect(sx, sy, sw, sh);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx, sy, sw, sh);
+
+        const rowLocked = bd.color === "white"
+          ? state.elementLocks.some((l) => l.locked && l.color !== "blue")
+          : state.elementLocks.some((l) => l.locked && l.color === bd.color);
+        const rowShift = rowIdx === 0 ? armShift : -armShift;
+
+        (bd.pattern || []).forEach((targetNorm) => {
+          const targetX = sx + targetNorm * sw;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(targetX, sy);
+          ctx.lineTo(targetX, sy + sh);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const liveNorm = rowLocked ? targetNorm : Math.max(0.04, Math.min(0.96, targetNorm + rowShift));
+          const lx = sx + liveNorm * sw;
+          ctx.strokeStyle = rowLocked ? bInfo.hex : "rgba(5, 8, 17, 0.92)";
+          ctx.lineWidth = rowLocked ? 2.6 : 2;
+          ctx.beginPath();
+          ctx.moveTo(lx, sy + 1);
+          ctx.lineTo(lx, sy + sh - 1);
+          ctx.stroke();
+        });
+      });
+
+      ctx.restore();
+      return;
+    }
 
     // Continuous spectrum strip (Red -> Yellow -> Green -> Blue)
     const sx = x + 10;
@@ -1623,16 +1709,6 @@
     ctx.strokeStyle = state.mismatchWarning ? "rgba(244, 63, 94, 0.75)" : "rgba(148, 163, 184, 0.3)";
     ctx.lineWidth = 1;
     ctx.strokeRect(sx, sy, sw, sh);
-
-    // Compute live arm-driven spectral shift from spectroscope + moving/rotatable planetary & epicycle arms
-    const activeArm = state.planetaryArms.find((a) => a.rotatable) || state.planetaryArms.find((a) => a.speedDegPerSec);
-    const activeEpi = state.epicycles.find((e) => e.rotatable) || state.epicycles.find((e) => e.speedDegPerSec);
-    const movingArmSum = state.planetaryArms
-      .filter((a) => a.speedDegPerSec)
-      .reduce((acc, a) => acc + a.displayAngle, 0);
-    const armAngle = (activeArm ? activeArm.displayAngle : 0) + (activeEpi ? activeEpi.displayAngle * 0.5 : 0) + movingArmSum * 0.35;
-    const combinedDeg = normalizeDeg(state.spectroscope.displayAngle + armAngle);
-    const armShift = Math.sin(degToRad(combinedDeg)) * 0.1;
 
     // Live moving-arm phase cursor on the Spectrograph when moving arms are active
     const hasMovingArm = state.planetaryArms.some((a) => a.speedDegPerSec) || state.epicycles.some((e) => e.speedDegPerSec);
