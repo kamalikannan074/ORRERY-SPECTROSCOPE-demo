@@ -53,6 +53,9 @@
     btnArmCcw: document.getElementById("btn-arm-ccw"),
     btnArmCw: document.getElementById("btn-arm-cw"),
     victoryModal: document.getElementById("victory-modal"),
+    victoryTitle: document.getElementById("victory-title"),
+    victoryDesc: document.getElementById("victory-desc"),
+    victoryRecap: document.getElementById("victory-recap"),
     victoryScore: document.getElementById("victory-score"),
     victoryMoves: document.getElementById("victory-moves"),
     victoryTime: document.getElementById("victory-time"),
@@ -1019,6 +1022,36 @@
   }
 
   function showVictoryModal() {
+    const lvl = state.level;
+    const isLevelOne = lvl.id === 1;
+    dom.victoryTitle.textContent = isLevelOne ? "Sector 01 Calibrated" : `${lvl.name.split(":")[0]} Calibrated`;
+    dom.victoryDesc.textContent = isLevelOne
+      ? "First elemental lock activated! You have mastered the core Spectroscope workflow:"
+      : "Absorption spectrum matched and all elemental locks engaged:";
+
+    const lockNames = state.elementLocks.map((l) => `${l.element} (${(COLOR_MAP[l.color] || COLOR_MAP.white).label})`).join(", ");
+    const steps = isLevelOne
+      ? [
+          { label: "1. Arm Rotation", text: "Rotated the central Spectroscope & mirror to direct starlight." },
+          { label: "2. Spectrum Alignment", text: "Aligned the Hydrogen (656nm Red) absorption pattern in the Spectrograph." },
+          { label: "3. Lock Activation", text: `Activated ${lockNames} lock at 100% intensity.` }
+        ]
+      : [
+          { label: "1. Arm Rotation", text: `Positioned arms & optics in ${state.moves} moves (Par ${lvl.par}).` },
+          { label: "2. Spectrum Alignment", text: "Matched 100% of required spectral absorption lines." },
+          { label: "3. Lock Activation", text: `Engaged ${lockNames}.` }
+        ];
+
+    dom.victoryRecap.innerHTML = "";
+    for (const item of steps) {
+      const li = document.createElement("li");
+      const strong = document.createElement("strong");
+      strong.textContent = `${item.label}: `;
+      li.appendChild(strong);
+      li.appendChild(document.createTextNode(item.text));
+      dom.victoryRecap.appendChild(li);
+    }
+
     dom.victoryScore.textContent = String(state.lastScore);
     dom.victoryMoves.textContent = `${state.moves} / ${state.level.par}`;
     dom.victoryTime.textContent = TimerSystem.format(state.elapsedSec);
@@ -1914,7 +1947,11 @@
       ctx.font = "600 11px monospace";
       ctx.textAlign = "center";
       ctx.fillText(
-        isMismatch ? `⚠ ${lock.element} (Wrong Line)` : `${lock.element} · ${cInfo.label}`,
+        isMismatch
+          ? `⚠ ${lock.element} (Wrong Line)`
+          : lock.locked
+            ? `✓ ${lock.element} LOCKED`
+            : `${lock.element} · ${cInfo.label}`,
         0,
         LOCK_RADIUS + 30
       );
