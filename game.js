@@ -487,206 +487,224 @@
     },
 
     recompute(state) {
-      state.beams = [];
-      state.sparks = [];
-      state.mismatchWarning = null;
       const prevLocked = new Map(state.elementLocks.map((l) => [l.id, l.locked]));
-      for (const lock of state.elementLocks) {
-        lock.locked = false;
-        lock.mismatchColor = null;
-      }
-      for (const g of state.gates) {
-        g.open = false;
-        g.blocked = false;
-      }
-
       const blockers = this.collectDynamicBlockers(state);
       const spec = state.spectroscope;
       const beamDefs = Array.isArray(spec.dualBeams) && spec.dualBeams.length
         ? spec.dualBeams
         : [{ id: "beam-primary", angleOffset: 0, color: spec.color }];
 
-      const queue = beamDefs.map((bd) => {
-        const rad = degToRad(spec.angle + (bd.angleOffset || 0));
-        const dx = Math.cos(rad);
-        const dy = Math.sin(rad);
-        return {
-          ox: spec.x + dx * (SPECTRO_RADIUS + 2),
-          oy: spec.y + dy * (SPECTRO_RADIUS + 2),
-          dx,
-          dy,
-          color: bd.color,
-          beamId: bd.id,
-          bounces: 0,
-          ignoreId: "spectroscope"
-        };
-      });
-
-      let rayCount = 0;
-      while (queue.length > 0 && rayCount < MAX_RAYS) {
-        const ray = queue.shift();
-        rayCount++;
-
-        let bestHit = null;
-
-        for (const m of state.mirrors) {
-          if (ray.ignoreId === m.id) continue;
-          const mRad = degToRad(m.angle);
-          const tx = Math.cos(mRad) * MIRROR_HALF_LEN;
-          const ty = Math.sin(mRad) * MIRROR_HALF_LEN;
-          const hit = this.intersectRaySegment(
-            ray.ox, ray.oy, ray.dx, ray.dy,
-            m.x - tx, m.y - ty, m.x + tx, m.y + ty
-          );
-          if (hit && (!bestHit || hit.t < bestHit.t)) {
-            bestHit = { ...hit, type: "mirror", obj: m };
-          }
-        }
-
-        for (const p of state.prisms) {
-          if (ray.ignoreId === p.id) continue;
-          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, p.x, p.y, PRISM_RADIUS);
-          if (hit && (!bestHit || hit.t < bestHit.t)) {
-            bestHit = { ...hit, type: "prism", obj: p };
-          }
-        }
-
-        for (const f of state.filters) {
-          if (ray.ignoreId === f.id) continue;
-          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, f.x, f.y, FILTER_RADIUS);
-          if (hit && (!bestHit || hit.t < bestHit.t)) {
-            bestHit = { ...hit, type: "filter", obj: f };
-          }
-        }
-
-        for (const g of state.gates) {
-          if (ray.ignoreId === g.id) continue;
-          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, g.x, g.y, GATE_RADIUS);
-          if (hit && (!bestHit || hit.t < bestHit.t)) {
-            bestHit = { ...hit, type: "gate", obj: g };
-          }
-        }
-
-        for (const b of blockers) {
-          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, b.x, b.y, b.radius);
-          if (hit && (!bestHit || hit.t < bestHit.t)) {
-            bestHit = { ...hit, type: "blocker", obj: b };
-          }
-        }
-
+      const runPass = (allowGatesOpen) => {
+        state.beams = [];
+        state.sparks = [];
+        state.mismatchWarning = null;
         for (const lock of state.elementLocks) {
-          const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, lock.x, lock.y, LOCK_RADIUS);
-          if (hit && (!bestHit || hit.t < bestHit.t)) {
-            bestHit = { ...hit, type: "lock", obj: lock };
-          }
+          lock.locked = false;
+          lock.mismatchColor = null;
+        }
+        for (const g of state.gates) {
+          g.matchedByBeam = false;
+          g.primed = false;
+          g.open = false;
+          g.blocked = false;
         }
 
-        if (!bestHit) {
+        const queue = beamDefs.map((bd) => {
+          const rad = degToRad(spec.angle + (bd.angleOffset || 0));
+          const dx = Math.cos(rad);
+          const dy = Math.sin(rad);
+          return {
+            ox: spec.x + dx * (SPECTRO_RADIUS + 2),
+            oy: spec.y + dy * (SPECTRO_RADIUS + 2),
+            dx,
+            dy,
+            color: bd.color,
+            beamId: bd.id,
+            bounces: 0,
+            ignoreId: "spectroscope"
+          };
+        });
+
+        let rayCount = 0;
+        while (queue.length > 0 && rayCount < MAX_RAYS) {
+          const ray = queue.shift();
+          rayCount++;
+
+          let bestHit = null;
+
+          for (const m of state.mirrors) {
+            if (ray.ignoreId === m.id) continue;
+            const mRad = degToRad(m.angle);
+            const tx = Math.cos(mRad) * MIRROR_HALF_LEN;
+            const ty = Math.sin(mRad) * MIRROR_HALF_LEN;
+            const hit = this.intersectRaySegment(
+              ray.ox, ray.oy, ray.dx, ray.dy,
+              m.x - tx, m.y - ty, m.x + tx, m.y + ty
+            );
+            if (hit && (!bestHit || hit.t < bestHit.t)) {
+              bestHit = { ...hit, type: "mirror", obj: m };
+            }
+          }
+
+          for (const p of state.prisms) {
+            if (ray.ignoreId === p.id) continue;
+            const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, p.x, p.y, PRISM_RADIUS);
+            if (hit && (!bestHit || hit.t < bestHit.t)) {
+              bestHit = { ...hit, type: "prism", obj: p };
+            }
+          }
+
+          for (const f of state.filters) {
+            if (ray.ignoreId === f.id) continue;
+            const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, f.x, f.y, FILTER_RADIUS);
+            if (hit && (!bestHit || hit.t < bestHit.t)) {
+              bestHit = { ...hit, type: "filter", obj: f };
+            }
+          }
+
+          for (const g of state.gates) {
+            if (ray.ignoreId === g.id) continue;
+            const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, g.x, g.y, GATE_RADIUS);
+            if (hit && (!bestHit || hit.t < bestHit.t)) {
+              bestHit = { ...hit, type: "gate", obj: g };
+            }
+          }
+
+          for (const b of blockers) {
+            const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, b.x, b.y, b.radius);
+            if (hit && (!bestHit || hit.t < bestHit.t)) {
+              bestHit = { ...hit, type: "blocker", obj: b };
+            }
+          }
+
+          for (const lock of state.elementLocks) {
+            const hit = this.intersectRayCircle(ray.ox, ray.oy, ray.dx, ray.dy, lock.x, lock.y, LOCK_RADIUS);
+            if (hit && (!bestHit || hit.t < bestHit.t)) {
+              bestHit = { ...hit, type: "lock", obj: lock };
+            }
+          }
+
+          if (!bestHit) {
+            state.beams.push({
+              x1: ray.ox,
+              y1: ray.oy,
+              x2: ray.ox + ray.dx * 1400,
+              y2: ray.oy + ray.dy * 1400,
+              color: ray.color
+            });
+            continue;
+          }
+
           state.beams.push({
             x1: ray.ox,
             y1: ray.oy,
-            x2: ray.ox + ray.dx * 1400,
-            y2: ray.oy + ray.dy * 1400,
+            x2: bestHit.x,
+            y2: bestHit.y,
             color: ray.color
           });
-          continue;
-        }
+          state.sparks.push({ x: bestHit.x, y: bestHit.y, color: ray.color });
 
-        state.beams.push({
-          x1: ray.ox,
-          y1: ray.oy,
-          x2: bestHit.x,
-          y2: bestHit.y,
-          color: ray.color
-        });
-        state.sparks.push({ x: bestHit.x, y: bestHit.y, color: ray.color });
+          if (ray.bounces >= MAX_BOUNCES) continue;
 
-        if (ray.bounces >= MAX_BOUNCES) continue;
-
-        if (bestHit.type === "mirror") {
-          const m = bestHit.obj;
-          const mRad = degToRad(m.angle);
-          const nx = -Math.sin(mRad);
-          const ny = Math.cos(mRad);
-          const dot = ray.dx * nx + ray.dy * ny;
-          const rx = ray.dx - 2 * dot * nx;
-          const ry = ray.dy - 2 * dot * ny;
-          queue.push({
-            ox: bestHit.x + rx * 0.6,
-            oy: bestHit.y + ry * 0.6,
-            dx: rx,
-            dy: ry,
-            color: ray.color,
-            bounces: ray.bounces + 1,
-            ignoreId: m.id
-          });
-        } else if (bestHit.type === "prism") {
-          const p = bestHit.obj;
-          const dispersions = [
-            { color: "red", offset: -45 },
-            { color: "green", offset: 0 },
-            { color: "blue", offset: 45 },
-            { color: "yellow", offset: 90 }
-          ];
-          for (const d of dispersions) {
-            if (ray.color === "white" || ray.color === d.color) {
-              const outRad = degToRad(p.angle + d.offset);
-              const rx = Math.cos(outRad);
-              const ry = Math.sin(outRad);
-              queue.push({
-                ox: p.x + rx * (PRISM_RADIUS + 1),
-                oy: p.y + ry * (PRISM_RADIUS + 1),
-                dx: rx,
-                dy: ry,
-                color: d.color,
-                bounces: ray.bounces + 1,
-                ignoreId: p.id
-              });
-            }
-          }
-        } else if (bestHit.type === "filter") {
-          const f = bestHit.obj;
-          if (ray.color === "white" || ray.color === f.color) {
+          if (bestHit.type === "mirror") {
+            const m = bestHit.obj;
+            const mRad = degToRad(m.angle);
+            const nx = -Math.sin(mRad);
+            const ny = Math.cos(mRad);
+            const dot = ray.dx * nx + ray.dy * ny;
+            const rx = ray.dx - 2 * dot * nx;
+            const ry = ray.dy - 2 * dot * ny;
             queue.push({
-              ox: f.x + ray.dx * (FILTER_RADIUS + 1),
-              oy: f.y + ray.dy * (FILTER_RADIUS + 1),
-              dx: ray.dx,
-              dy: ray.dy,
-              color: f.color,
-              bounces: ray.bounces + 1,
-              ignoreId: f.id
-            });
-          }
-        } else if (bestHit.type === "gate") {
-          const g = bestHit.obj;
-          if (ray.color === g.color) {
-            g.open = true;
-            queue.push({
-              ox: g.x + ray.dx * (GATE_RADIUS + 1),
-              oy: g.y + ray.dy * (GATE_RADIUS + 1),
-              dx: ray.dx,
-              dy: ray.dy,
+              ox: bestHit.x + rx * 0.6,
+              oy: bestHit.y + ry * 0.6,
+              dx: rx,
+              dy: ry,
               color: ray.color,
               bounces: ray.bounces + 1,
-              ignoreId: g.id
+              ignoreId: m.id
             });
-          } else {
-            g.blocked = true;
-            const expectedLabel = (COLOR_MAP[g.color] || COLOR_MAP.white).label;
-            const gotLabel = (COLOR_MAP[ray.color] || COLOR_MAP.white).label;
-            state.mismatchWarning = `${g.label || g.element} Gate requires ${expectedLabel} (got ${gotLabel})`;
-          }
-        } else if (bestHit.type === "lock") {
-          const lock = bestHit.obj;
-          if (ray.color === lock.color) {
-            lock.locked = true;
-          } else {
-            lock.mismatchColor = ray.color;
-            const expectedLabel = (COLOR_MAP[lock.color] || COLOR_MAP.white).label;
-            const gotLabel = (COLOR_MAP[ray.color] || COLOR_MAP.white).label;
-            state.mismatchWarning = `${lock.element} requires ${expectedLabel} (got ${gotLabel})`;
+          } else if (bestHit.type === "prism") {
+            const p = bestHit.obj;
+            const dispersions = [
+              { color: "red", offset: -45 },
+              { color: "green", offset: 0 },
+              { color: "blue", offset: 45 },
+              { color: "yellow", offset: 90 }
+            ];
+            for (const d of dispersions) {
+              if (ray.color === "white" || ray.color === d.color) {
+                const outRad = degToRad(p.angle + d.offset);
+                const rx = Math.cos(outRad);
+                const ry = Math.sin(outRad);
+                queue.push({
+                  ox: p.x + rx * (PRISM_RADIUS + 1),
+                  oy: p.y + ry * (PRISM_RADIUS + 1),
+                  dx: rx,
+                  dy: ry,
+                  color: d.color,
+                  bounces: ray.bounces + 1,
+                  ignoreId: p.id
+                });
+              }
+            }
+          } else if (bestHit.type === "filter") {
+            const f = bestHit.obj;
+            if (ray.color === "white" || ray.color === f.color) {
+              queue.push({
+                ox: f.x + ray.dx * (FILTER_RADIUS + 1),
+                oy: f.y + ray.dy * (FILTER_RADIUS + 1),
+                dx: ray.dx,
+                dy: ray.dy,
+                color: f.color,
+                bounces: ray.bounces + 1,
+                ignoreId: f.id
+              });
+            }
+          } else if (bestHit.type === "gate") {
+            const g = bestHit.obj;
+            if (ray.color === g.color) {
+              g.matchedByBeam = true;
+              if (allowGatesOpen) {
+                g.open = true;
+                queue.push({
+                  ox: g.x + ray.dx * (GATE_RADIUS + 1),
+                  oy: g.y + ray.dy * (GATE_RADIUS + 1),
+                  dx: ray.dx,
+                  dy: ray.dy,
+                  color: ray.color,
+                  bounces: ray.bounces + 1,
+                  ignoreId: g.id
+                });
+              } else {
+                g.primed = true;
+              }
+            } else {
+              g.blocked = true;
+              const expectedLabel = (COLOR_MAP[g.color] || COLOR_MAP.white).label;
+              const gotLabel = (COLOR_MAP[ray.color] || COLOR_MAP.white).label;
+              state.mismatchWarning = `${g.label || g.element} Gate requires ${expectedLabel} (got ${gotLabel})`;
+            }
+          } else if (bestHit.type === "lock") {
+            const lock = bestHit.obj;
+            if (ray.color === lock.color) {
+              lock.locked = true;
+            } else {
+              lock.mismatchColor = ray.color;
+              const expectedLabel = (COLOR_MAP[lock.color] || COLOR_MAP.white).label;
+              const gotLabel = (COLOR_MAP[ray.color] || COLOR_MAP.white).label;
+              state.mismatchWarning = `${lock.element} requires ${expectedLabel} (got ${gotLabel})`;
+            }
           }
         }
+      };
+
+      runPass(false);
+      const hasGates = state.gates.length > 0;
+      const allGatesMatched = hasGates && state.gates.every((g) => g.matchedByBeam);
+      state.dualSyncPending = hasGates && !allGatesMatched && state.gates.some((g) => g.matchedByBeam);
+
+      if (allGatesMatched) {
+        runPass(true);
       }
 
       const newlyLocked = state.elementLocks.some((l) => l.locked && !prevLocked.get(l.id));
@@ -1620,9 +1638,17 @@
     ctx.textAlign = "left";
     ctx.fillText(isDual ? "DUAL SPECTROGRAPH" : "SPECTROGRAPH", x + 10, y + 15);
 
-    ctx.fillStyle = state.spectrumMatchPct === 100 ? "#22c55e" : "#38bdf8";
+    ctx.fillStyle = state.spectrumMatchPct === 100
+      ? "#22c55e"
+      : state.dualSyncPending
+        ? "#facc15"
+        : "#38bdf8";
     ctx.textAlign = "right";
-    ctx.fillText(`${state.spectrumMatchPct}% LOCK`, x + w - 10, y + 15);
+    ctx.fillText(
+      state.dualSyncPending ? "SYNC BOTH" : `${state.spectrumMatchPct}% LOCK`,
+      x + w - 10,
+      y + 15
+    );
 
     const activeArm = state.planetaryArms.find((a) => a.rotatable) || state.planetaryArms.find((a) => a.speedDegPerSec);
     const activeEpi = state.epicycles.find((e) => e.rotatable) || state.epicycles.find((e) => e.speedDegPerSec);
@@ -2207,11 +2233,13 @@
       // Octagonal brass gate frame
       ctx.fillStyle = g.open
         ? cInfo.glow.replace(/0\.\d+/, "0.22")
-        : g.blocked
-          ? "rgba(244, 63, 94, 0.16)"
-          : "rgba(15, 23, 42, 0.88)";
-      ctx.strokeStyle = g.blocked ? "#fb7185" : g.open ? cInfo.hex : "#d4a853";
-      ctx.lineWidth = g.open ? 2.8 : 2;
+        : g.primed
+          ? "rgba(250, 204, 21, 0.16)"
+          : g.blocked
+            ? "rgba(244, 63, 94, 0.16)"
+            : "rgba(15, 23, 42, 0.88)";
+      ctx.strokeStyle = g.blocked ? "#fb7185" : g.open ? cInfo.hex : g.primed ? "#facc15" : "#d4a853";
+      ctx.lineWidth = g.open || g.primed ? 2.8 : 2;
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
@@ -2240,10 +2268,10 @@
         ctx.stroke();
       }
 
-      ctx.fillStyle = g.open ? "#f8fafc" : "#cbd5e1";
+      ctx.fillStyle = g.open ? "#f8fafc" : g.primed ? "#fde047" : "#cbd5e1";
       ctx.font = "700 9px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(g.label || g.element, 0, GATE_RADIUS + 13);
+      ctx.fillText(g.primed && !g.open ? `${g.label} (SYNC)` : (g.label || g.element), 0, GATE_RADIUS + 13);
 
       ctx.restore();
     }
