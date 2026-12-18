@@ -263,6 +263,11 @@ body {
   color: var(--accent-cyan);
 }
 
+.stat-value.timer-urgent {
+  color: #fb7185;
+  text-shadow: 0 0 8px rgba(244, 63, 94, 0.55);
+}
+
 .hud-actions {
   display: flex;
   align-items: center;

@@ -1067,7 +1067,13 @@
 
     const lockedCount = state.elementLocks.filter((l) => l.locked).length;
     dom.hudLocks.textContent = `${lockedCount} / ${state.elementLocks.length}`;
-    dom.hudTimer.textContent = TimerSystem.format(state.elapsedSec);
+    const limitSec = lvl.timeLimitSec || 0;
+    const remainingSec = limitSec > 0 ? Math.max(0, limitSec - state.elapsedSec) : null;
+    dom.hudTimer.textContent =
+      remainingSec !== null && limitSec <= 90
+        ? `-${TimerSystem.format(remainingSec)}`
+        : TimerSystem.format(state.elapsedSec);
+    dom.hudTimer.classList.toggle("timer-urgent", remainingSec !== null && remainingSec <= 20);
     dom.hudScore.textContent = String(ProgressionSystem.totalScore);
     dom.hudMoves.textContent = String(state.moves);
 
@@ -1511,7 +1517,11 @@
 
     for (const arm of state.planetaryArms) {
       const effR = PlanetaryArmSystem.getEffectiveRadius(state, arm);
-      ctx.strokeStyle = arm.tidal ? "rgba(56, 189, 248, 0.38)" : "rgba(212, 168, 83, 0.38)";
+      ctx.strokeStyle = arm.retrograde
+        ? "rgba(244, 63, 94, 0.35)"
+        : arm.tidal
+          ? "rgba(56, 189, 248, 0.38)"
+          : "rgba(212, 168, 83, 0.38)";
       ctx.lineWidth = 1.8;
       ctx.setLineDash([10, 6]);
       ctx.beginPath();
@@ -1553,7 +1563,7 @@
         ctx.restore();
       }
 
-      // Brass mechanical arm spoke
+      // Brass mechanical arm spoke (retrograde arms tinted crimson-brass)
       ctx.save();
       ctx.strokeStyle = isAligned
         ? "rgba(34, 197, 94, 0.8)"
@@ -1561,7 +1571,9 @@
           ? "rgba(244, 63, 94, 0.8)"
           : isHovered
             ? "rgba(56, 189, 248, 0.8)"
-            : "rgba(212, 168, 83, 0.5)";
+            : arm.retrograde
+              ? "rgba(244, 63, 94, 0.48)"
+              : "rgba(212, 168, 83, 0.5)";
       ctx.lineWidth = isAligned || isHovered ? 4 : 3;
       ctx.beginPath();
       ctx.moveTo(c.x, c.y);

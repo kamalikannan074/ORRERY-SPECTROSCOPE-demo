@@ -49,17 +49,17 @@ window.ORRERY_LEVELS = [
   },
   {
     id: 2,
-    name: "Sector 02: Planetary Arm",
-    subtitle: "Step the Planetary Arm (A/D) to clear Umbra, then route light to Oxygen (Blue).",
+    name: "Sector 02: Retrograde Gauntlet",
+    subtitle: "High-pressure finale: time the retrograde planetary arms to lock Carbon (Green) and Hydrogen (Red) before time runs out!",
     par: 3,
-    baseScore: 1250,
-    timeLimitSec: 120,
+    baseScore: 1600,
+    timeLimitSec: 75,
     orreryCenter: { x: 500, y: 300 },
-    decorativeRings: [85, 165, 240],
+    decorativeRings: [115, 185, 255],
     spectroscope: {
       x: 500,
       y: 300,
-      angle: 0,
+      angle: -45,
       stepDeg: 45,
       minAngle: -90,
       maxAngle: 90,
@@ -69,35 +69,55 @@ window.ORRERY_LEVELS = [
     },
     planetaryArms: [
       {
-        id: "arm-alpha",
-        radius: 130,
-        angle: 0,
+        id: "arm-retro",
+        radius: 115,
+        angle: 120,
         stepDeg: 45,
-        minAngle: -90,
-        maxAngle: 90,
-        targetAngles: [45, -45],
-        speedDegPerSec: 0,
-        rotatable: true,
+        speedDegPerSec: -34,
+        rotatable: false,
         tidal: false,
-        mount: { type: "blocker", radius: 26, label: "Umbra" }
+        retrograde: true,
+        mount: { type: "blocker", radius: 22, label: "Phobos ↺" }
+      },
+      {
+        id: "arm-pro",
+        radius: 185,
+        angle: 300,
+        stepDeg: 45,
+        speedDegPerSec: 22,
+        rotatable: false,
+        tidal: false,
+        mount: { type: "blocker", radius: 24, label: "Deimos ↻" }
       }
     ],
-    epicycles: [],
+    epicycles: [
+      {
+        id: "epi-retro",
+        parentArmId: "arm-pro",
+        radius: 46,
+        angle: 90,
+        stepDeg: 45,
+        rotatable: true,
+        speedDegPerSec: -48,
+        retrograde: true,
+        body: { type: "blocker", radius: 15, label: "Nyx ↺" }
+      }
+    ],
     tideCycles: { enabled: false },
     mirrors: [
-      { x: 760, y: 300, angle: 0, rotatable: true },
-      { x: 760, y: 125, angle: 0, rotatable: true }
+      { x: 760, y: 300, angle: 0, rotatable: true }
     ],
-    prisms: [],
-    filters: [
-      { x: 500, y: 125, color: "blue" }
+    prisms: [
+      { x: 760, y: 150, angle: 90, rotatable: true }
     ],
+    filters: [],
     blockers: [],
     absorptionSpectrum: {
-      bands: ["blue"]
+      bands: ["green", "red"]
     },
     elementLocks: [
-      { id: "lock-o", x: 240, y: 125, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)", pattern: [0.58, 0.80, 0.90] }
+      { id: "lock-c2", x: 240, y: 150, element: "Carbon", color: "green", wavelengthNm: 517, label: "Carbon (Green)", pattern: [0.48, 0.57, 0.66] },
+      { id: "lock-h2", x: 440, y: 470, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)", pattern: [0.12, 0.22, 0.78] }
     ]
   },
   {
