@@ -1011,7 +1011,7 @@
       }
     }
 
-    // Element lock chips
+    // Element lock chips with absorption pattern barcodes
     dom.sensorChips.innerHTML = "";
     for (const lock of state.elementLocks) {
       const chip = document.createElement("div");
@@ -1021,9 +1021,24 @@
       const cInfo = COLOR_MAP[lock.color] || COLOR_MAP.white;
       dot.style.backgroundColor = cInfo.hex;
       dot.style.boxShadow = lock.locked ? `0 0 8px ${cInfo.hex}` : "none";
+
+      const strip = document.createElement("span");
+      strip.className = "pattern-strip";
+      strip.title = `${lock.element} absorption pattern`;
+      const pattern = lock.pattern || [0.5];
+      for (const pos of pattern) {
+        const line = document.createElement("span");
+        line.className = "pattern-line";
+        line.style.left = `${Math.round(pos * 100)}%`;
+        line.style.backgroundColor = cInfo.hex;
+        if (lock.locked) line.style.opacity = "1";
+        strip.appendChild(line);
+      }
+
       const text = document.createElement("span");
       text.textContent = `${lock.element} (${lock.wavelengthNm}nm) ${lock.locked ? "✓" : ""}`;
       chip.appendChild(dot);
+      chip.appendChild(strip);
       chip.appendChild(text);
       dom.sensorChips.appendChild(chip);
     }
@@ -1313,43 +1328,43 @@
     const combinedDeg = normalizeDeg(state.spectroscope.displayAngle + armAngle);
     const armShift = ((combinedDeg % 360) / 360 - 0.5) * 0.18;
 
-    // Target absorption/emission lines + arm-reactive shifting lines
-    const bands = state.level.absorptionSpectrum?.bands || [];
-    const posMap = { red: 0.14, yellow: 0.38, green: 0.62, blue: 0.86, white: 0.5 };
-    bands.forEach((band) => {
-      const targetNorm = posMap[band] ?? 0.5;
-      const targetX = sx + targetNorm * sw;
-      const matched = state.matchedBands.has(band);
-      const cInfo = COLOR_MAP[band] || COLOR_MAP.white;
+    // Target absorption/emission patterns per elemental lock + arm-reactive shifting lines
+    state.elementLocks.forEach((lock) => {
+      const cInfo = COLOR_MAP[lock.color] || COLOR_MAP.white;
+      const pattern = lock.pattern || [0.5];
+      pattern.forEach((targetNorm) => {
+        const targetX = sx + targetNorm * sw;
 
-      // Target slot marker
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([2, 2]);
-      ctx.beginPath();
-      ctx.moveTo(targetX, sy);
-      ctx.lineTo(targetX, sy + sh);
-      ctx.stroke();
-      ctx.setLineDash([]);
+        // Target slot marker
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(targetX, sy);
+        ctx.lineTo(targetX, sy + sh);
+        ctx.stroke();
+        ctx.setLineDash([]);
 
-      // Shifting absorption line controlled by arm/spectroscope rotation (snaps to targetX when matched)
-      const liveNorm = matched ? targetNorm : Math.max(0.05, Math.min(0.95, targetNorm + armShift));
-      const lx = sx + liveNorm * sw;
+        const liveNorm = lock.locked
+          ? targetNorm
+          : Math.max(0.04, Math.min(0.96, targetNorm + armShift));
+        const lx = sx + liveNorm * sw;
 
-      if (matched) {
-        ctx.strokeStyle = cInfo.glow;
-        ctx.lineWidth = 7;
+        if (lock.locked) {
+          ctx.strokeStyle = cInfo.glow;
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(lx, sy + 1);
+          ctx.lineTo(lx, sy + sh - 1);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = lock.locked ? cInfo.hex : "rgba(5, 8, 17, 0.92)";
+        ctx.lineWidth = lock.locked ? 2.8 : 2.2;
         ctx.beginPath();
         ctx.moveTo(lx, sy + 1);
         ctx.lineTo(lx, sy + sh - 1);
         ctx.stroke();
-      }
-      ctx.strokeStyle = matched ? cInfo.hex : "rgba(5, 8, 17, 0.92)";
-      ctx.lineWidth = matched ? 3.5 : 3;
-      ctx.beginPath();
-      ctx.moveTo(lx, sy + 1);
-      ctx.lineTo(lx, sy + sh - 1);
-      ctx.stroke();
+      });
     });
 
     ctx.restore();
@@ -1780,13 +1795,34 @@
       ctx.arc(0, 0, lock.locked ? 10 : 6, 0, Math.PI * 2);
       ctx.fill();
 
+      // Mini absorption pattern barcode inside lock badge
+      const pattern = lock.pattern || [0.5];
+      const bw = 34;
+      const bh = 8;
+      const bx = -bw / 2;
+      const by = LOCK_RADIUS + 8;
+      ctx.fillStyle = "rgba(5, 8, 17, 0.85)";
+      ctx.strokeStyle = lock.locked ? cInfo.hex : "rgba(148, 163, 184, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      for (const pos of pattern) {
+        const px = bx + 2 + pos * (bw - 4);
+        ctx.strokeStyle = lock.locked ? cInfo.hex : "rgba(226, 232, 240, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px, by + 1);
+        ctx.lineTo(px, by + bh - 1);
+        ctx.stroke();
+      }
+
       ctx.fillStyle = isMismatch ? "#fda4af" : lock.locked ? "#f8fafc" : "#cbd5e1";
       ctx.font = "600 11px monospace";
       ctx.textAlign = "center";
       ctx.fillText(
         isMismatch ? `⚠ ${lock.element} (Wrong Line)` : `${lock.element} · ${cInfo.label}`,
         0,
-        LOCK_RADIUS + 20
+        LOCK_RADIUS + 30
       );
 
       ctx.restore();

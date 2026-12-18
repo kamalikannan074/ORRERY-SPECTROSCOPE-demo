@@ -44,7 +44,7 @@ window.ORRERY_LEVELS = [
       bands: ["red"]
     },
     elementLocks: [
-      { id: "lock-h", x: 700, y: 475, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)" }
+      { id: "lock-h", x: 700, y: 475, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)", pattern: [0.12, 0.22, 0.78] }
     ]
   },
   {
@@ -97,7 +97,7 @@ window.ORRERY_LEVELS = [
       bands: ["blue"]
     },
     elementLocks: [
-      { id: "lock-o", x: 240, y: 125, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)" }
+      { id: "lock-o", x: 240, y: 125, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)", pattern: [0.58, 0.80, 0.90] }
     ]
   },
   {
@@ -155,9 +155,9 @@ window.ORRERY_LEVELS = [
       bands: ["red", "green", "blue"]
     },
     elementLocks: [
-      { id: "lock-h3", x: 790, y: 150, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)" },
-      { id: "lock-c3", x: 845, y: 300, element: "Carbon", color: "green", wavelengthNm: 517, label: "Carbon (Green)" },
-      { id: "lock-o3", x: 790, y: 450, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)" }
+      { id: "lock-h3", x: 790, y: 150, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)", pattern: [0.12, 0.22, 0.78] },
+      { id: "lock-c3", x: 845, y: 300, element: "Carbon", color: "green", wavelengthNm: 517, label: "Carbon (Green)", pattern: [0.48, 0.57, 0.66] },
+      { id: "lock-o3", x: 790, y: 450, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)", pattern: [0.58, 0.80, 0.90] }
     ]
   },
   {
@@ -215,8 +215,8 @@ window.ORRERY_LEVELS = [
       bands: ["red", "yellow"]
     },
     elementLocks: [
-      { id: "lock-h4", x: 180, y: 440, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)" },
-      { id: "lock-he4", x: 320, y: 130, element: "Helium", color: "yellow", wavelengthNm: 587, label: "Helium (Yellow)" }
+      { id: "lock-h4", x: 180, y: 440, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)", pattern: [0.12, 0.22, 0.78] },
+      { id: "lock-he4", x: 320, y: 130, element: "Helium", color: "yellow", wavelengthNm: 587, label: "Helium (Yellow)", pattern: [0.34, 0.42, 0.68] }
     ]
   },
   {
@@ -288,10 +288,10 @@ window.ORRERY_LEVELS = [
       bands: ["red", "yellow", "green", "blue"]
     },
     elementLocks: [
-      { id: "lock-h5", x: 410, y: 240, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)" },
-      { id: "lock-he5", x: 150, y: 130, element: "Helium", color: "yellow", wavelengthNm: 587, label: "Helium (Yellow)" },
-      { id: "lock-c5", x: 500, y: 440, element: "Carbon", color: "green", wavelengthNm: 517, label: "Carbon (Green)" },
-      { id: "lock-o5", x: 160, y: 270, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)" }
+      { id: "lock-h5", x: 410, y: 240, element: "Hydrogen", color: "red", wavelengthNm: 656, label: "Hydrogen (Red)", pattern: [0.12, 0.22, 0.78] },
+      { id: "lock-he5", x: 150, y: 130, element: "Helium", color: "yellow", wavelengthNm: 587, label: "Helium (Yellow)", pattern: [0.34, 0.42, 0.68] },
+      { id: "lock-c5", x: 500, y: 440, element: "Carbon", color: "green", wavelengthNm: 517, label: "Carbon (Green)", pattern: [0.48, 0.57, 0.66] },
+      { id: "lock-o5", x: 160, y: 270, element: "Oxygen", color: "blue", wavelengthNm: 486, label: "Oxygen (Blue)", pattern: [0.58, 0.80, 0.90] }
     ]
   }
 ];
