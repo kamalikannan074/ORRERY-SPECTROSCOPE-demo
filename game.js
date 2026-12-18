@@ -75,7 +75,15 @@
     btnHudSound: document.getElementById("btn-hud-sound"),
     creditsModal: document.getElementById("credits-modal"),
     btnCloseCredits: document.getElementById("btn-close-credits"),
-    btnCloseCreditsOk: document.getElementById("btn-close-credits-ok")
+    btnCloseCreditsOk: document.getElementById("btn-close-credits-ok"),
+    btnTutorial: document.getElementById("btn-tutorial"),
+    tutorialPanel: document.getElementById("tutorial-panel"),
+    tutorialSteps: document.getElementById("tutorial-steps"),
+    tutorialText: document.getElementById("tutorial-text"),
+    tutorialStatus: document.getElementById("tutorial-status"),
+    btnTutPrev: document.getElementById("btn-tut-prev"),
+    btnTutNext: document.getElementById("btn-tut-next"),
+    btnTutClose: document.getElementById("btn-tut-close")
   };
 
   const ctx = dom.canvas.getContext("2d");
@@ -846,6 +854,89 @@
   };
 
   // =========================================================================
+  // 8. TUTORIAL INSTRUCTION SYSTEM
+  // =========================================================================
+  const TUTORIAL_STEPS = [
+    {
+      title: "Arm Rotation",
+      text: "Step 1 — Arm Rotation: Rotate the central Spectroscope (Q/E, Up/Down, or drag) and any Planetary or Epicycle Arm (A/D, Left/Right, or drag) to aim starlight around dark moons."
+    },
+    {
+      title: "Spectrum Alignment",
+      text: "Step 2 — Spectrum Alignment: Watch the colored beams and the top-left Spectrograph. As you rotate arms and prisms, shift each absorption line onto its dashed target slot."
+    },
+    {
+      title: "Lock Activation",
+      text: "Step 3 — Lock Activation: Match every required elemental pattern (Hydrogen-Red, Helium-Yellow, Oxygen-Blue, Carbon-Green) simultaneously to illuminate all locks and complete the sector."
+    }
+  ];
+
+  const TutorialSystem = {
+    step: 0,
+    visible: true,
+    completedSteps: new Set(),
+
+    resetForLevel(levelIdx) {
+      this.step = 0;
+      this.completedSteps.clear();
+      this.visible = levelIdx === 0;
+      this.render();
+    },
+
+    evaluateProgress(state) {
+      if (!state) return;
+      if (state.moves > 0) this.completedSteps.add(0);
+      if (state.beams.some((b) => b.color !== "white") || state.spectrumMatchPct > 0) {
+        this.completedSteps.add(1);
+      }
+      if (state.won) this.completedSteps.add(2);
+
+      // Auto-advance to the next incomplete step while visible
+      if (this.completedSteps.has(0) && this.step === 0) this.step = 1;
+      if (this.completedSteps.has(1) && this.step === 1 && state.spectrumMatchPct < 100) this.step = 2;
+      this.render();
+    },
+
+    toggle() {
+      this.visible = !this.visible;
+      this.render();
+    },
+
+    prev() {
+      this.step = Math.max(0, this.step - 1);
+      this.render();
+    },
+
+    next() {
+      if (this.step < TUTORIAL_STEPS.length - 1) {
+        this.step += 1;
+        this.render();
+      } else {
+        this.visible = false;
+        this.render();
+      }
+    },
+
+    render() {
+      if (!dom.tutorialPanel) return;
+      dom.tutorialPanel.classList.toggle("hidden", !this.visible);
+      if (!this.visible) return;
+
+      const info = TUTORIAL_STEPS[this.step];
+      dom.tutorialText.textContent = info.text;
+      dom.tutorialStatus.textContent = `Step ${this.step + 1} of ${TUTORIAL_STEPS.length}`;
+      dom.btnTutPrev.disabled = this.step === 0;
+      dom.btnTutNext.textContent = this.step === TUTORIAL_STEPS.length - 1 ? "Done" : "Next";
+
+      const pips = dom.tutorialSteps.querySelectorAll(".tut-pip");
+      pips.forEach((pip, idx) => {
+        pip.classList.toggle("active", idx === this.step);
+        pip.classList.toggle("done", this.completedSteps.has(idx) && idx !== this.step);
+      });
+    }
+  };
+
+  // =========================================================================
   // GAME STATE & LIFECYCLE
   // =========================================================================
   let state = null;
@@ -906,6 +997,7 @@
 
     dom.victoryModal.classList.add("hidden");
     OpticsEngine.recompute(state);
+    TutorialSystem.resetForLevel(ProgressionSystem.currentLevelIdx);
     updateUI();
   }
 
@@ -1042,6 +1134,8 @@
       chip.appendChild(text);
       dom.sensorChips.appendChild(chip);
     }
+
+    TutorialSystem.evaluateProgress(state);
   }
 
   function renderLevelsGrid() {
@@ -2074,6 +2168,15 @@
       dom.btnMenuCredits.addEventListener("click", () => dom.creditsModal.classList.remove("hidden"));
       dom.btnCloseCredits.addEventListener("click", () => dom.creditsModal.classList.add("hidden"));
       dom.btnCloseCreditsOk.addEventListener("click", () => dom.creditsModal.classList.add("hidden"));
+
+      // Tutorial controls
+      dom.btnTutorial.addEventListener("click", () => TutorialSystem.toggle());
+      dom.btnTutClose.addEventListener("click", () => {
+        TutorialSystem.visible = false;
+        TutorialSystem.render();
+      });
+      dom.btnTutPrev.addEventListener("click", () => TutorialSystem.prev());
+      dom.btnTutNext.addEventListener("click", () => TutorialSystem.next());
 
       window.addEventListener("keydown", (e) => {
         if (!state) return;

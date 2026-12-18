@@ -480,6 +480,90 @@ body {
   touch-action: manipulation;
 }
 
+/* Step-by-Step Tutorial Overlay */
+.tutorial-panel {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  width: min(400px, calc(100% - 28px));
+  background: rgba(9, 14, 26, 0.9);
+  border: 1px solid var(--border-brass);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  z-index: 10;
+}
+
+.tutorial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.tutorial-steps {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tut-pip {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.tut-pip.active {
+  color: #fae5b0;
+  border-color: var(--accent-brass);
+  background: rgba(212, 168, 83, 0.16);
+}
+
+.tut-pip.done {
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.tut-close {
+  padding: 2px 7px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.tutorial-text {
+  font-size: 0.81rem;
+  line-height: 1.42;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+
+.tutorial-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tutorial-status {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent-brass);
+}
+
+.tutorial-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* Spectroscope Footer */
 .spectro-bar {
   display: flex;

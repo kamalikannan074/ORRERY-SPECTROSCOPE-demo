@@ -82,6 +82,7 @@
         <button id="btn-next" class="btn btn-icon" title="Next Sector (Right Arrow)" aria-label="Next Sector">&#9654;</button>
         <button id="btn-pause" class="btn btn-secondary" title="Pause / Resume Motion (Space)">Pause</button>
         <button id="btn-reset" class="btn btn-secondary" title="Reset Sector (R)">Reset</button>
+        <button id="btn-tutorial" class="btn btn-brass" title="Step-by-Step Tutorial">Guide</button>
         <button id="btn-help" class="btn btn-ghost" title="How to Play">?</button>
       </div>
     </header>
@@ -119,6 +120,26 @@
 
       <div class="canvas-container" id="canvas-container">
         <canvas id="game-canvas" aria-label="G1287 Orrery Spectroscope Puzzle Board"></canvas>
+
+        <!-- Step-by-Step Tutorial Overlay -->
+        <aside id="tutorial-panel" class="tutorial-panel" aria-label="Step-by-Step Tutorial">
+          <div class="tutorial-header">
+            <div class="tutorial-steps" id="tutorial-steps">
+              <span class="tut-pip active" data-step="0">1. Arm Rotation</span>
+              <span class="tut-pip" data-step="1">2. Spectrum Alignment</span>
+              <span class="tut-pip" data-step="2">3. Lock Activation</span>
+            </div>
+            <button id="btn-tut-close" class="btn btn-ghost tut-close" aria-label="Hide Tutorial">&times;</button>
+          </div>
+          <p id="tutorial-text" class="tutorial-text"></p>
+          <div class="tutorial-actions">
+            <span id="tutorial-status" class="tutorial-status">Step 1 of 3</span>
+            <div class="tutorial-nav">
+              <button id="btn-tut-prev" class="btn btn-icon">Prev</button>
+              <button id="btn-tut-next" class="btn btn-brass">Next</button>
+            </div>
+          </div>
+        </aside>
       </div>
 
       <!-- Bottom Absorption Spectrum & Element Locks -->
