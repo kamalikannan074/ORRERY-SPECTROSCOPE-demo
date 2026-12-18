@@ -154,23 +154,21 @@ window.ORRERY_LEVELS = [
         radius: 175,
         angle: 315,
         stepDeg: 45,
-        speedDegPerSec: 18,
-        reversePeriodSec: 6.5,
-        rotatable: false,
+        speedDegPerSec: 0,
+        rotatable: true,
         tidal: false,
-        mount: { type: "node", radius: 10, label: "Arm A" }
+        mount: { type: "node", radius: 13, label: "Arm 1" }
       },
       {
         id: "arm-lab-b",
         radius: 175,
         angle: 45,
         stepDeg: 45,
-        speedDegPerSec: -22,
-        reversePeriodSec: 5.5,
-        rotatable: false,
+        speedDegPerSec: 0,
+        rotatable: true,
         tidal: false,
         retrograde: true,
-        mount: { type: "node", radius: 10, label: "Arm B" }
+        mount: { type: "node", radius: 13, label: "Arm 2" }
       }
     ],
     epicycles: [

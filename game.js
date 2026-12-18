@@ -38,6 +38,8 @@
     specAngle: document.getElementById("spec-angle"),
     armControls: document.getElementById("arm-controls"),
     armAngle: document.getElementById("arm-angle"),
+    arm2Controls: document.getElementById("arm2-controls"),
+    arm2Angle: document.getElementById("arm2-angle"),
     tideIndicator: document.getElementById("tide-indicator"),
     tideBarFill: document.getElementById("tide-bar-fill"),
     tideValue: document.getElementById("tide-value"),
@@ -55,6 +57,8 @@
     btnSpecCw: document.getElementById("btn-spec-cw"),
     btnArmCcw: document.getElementById("btn-arm-ccw"),
     btnArmCw: document.getElementById("btn-arm-cw"),
+    btnArm2Ccw: document.getElementById("btn-arm2-ccw"),
+    btnArm2Cw: document.getElementById("btn-arm2-cw"),
     victoryModal: document.getElementById("victory-modal"),
     victoryTitle: document.getElementById("victory-title"),
     victoryDesc: document.getElementById("victory-desc"),
@@ -240,9 +244,13 @@
       else SoundSystem.playRotate();
       return true;
     },
-    stepFirstRotatable(state, dir) {
-      const arm = state.planetaryArms.find((a) => a.rotatable);
+    stepRotatableArm(state, armIdx, dir) {
+      const rotatableArms = state.planetaryArms.filter((a) => a.rotatable);
+      const arm = rotatableArms[armIdx];
       return this.rotateArm(state, arm, dir);
+    },
+    stepFirstRotatable(state, dir) {
+      return this.stepRotatableArm(state, 0, dir);
     },
     getEffectiveRadius(state, arm) {
       const tideScale = arm.tidal ? TideCycleSystem.getScale(state) : 1;
@@ -1231,17 +1239,30 @@
     dom.specAngle.classList.toggle("aligned", specAligned);
     dom.specAngle.classList.toggle("limit-hit", Boolean(specLimit));
 
-    // Planetary arm controls
-    const rotatableArm = state.planetaryArms.find((a) => a.rotatable);
-    if (rotatableArm) {
+    // Planetary arm 1 & arm 2 independent controls
+    const rotatableArms = state.planetaryArms.filter((a) => a.rotatable);
+    const arm1 = rotatableArms[0];
+    if (arm1) {
       dom.armControls.classList.remove("hidden");
-      const armAligned = isEntityAligned(rotatableArm);
-      const armLimit = rotatableArm.limitFlashUntil && animTime < rotatableArm.limitFlashUntil;
-      dom.armAngle.textContent = `${Math.round(rotatableArm.angle)}°${armAligned ? " ✓" : ""}`;
+      const armAligned = isEntityAligned(arm1);
+      const armLimit = arm1.limitFlashUntil && animTime < arm1.limitFlashUntil;
+      dom.armAngle.textContent = `${Math.round(arm1.angle)}°${armAligned ? " ✓" : ""}`;
       dom.armAngle.classList.toggle("aligned", armAligned);
       dom.armAngle.classList.toggle("limit-hit", Boolean(armLimit));
     } else {
       dom.armControls.classList.add("hidden");
+    }
+
+    const arm2 = rotatableArms[1];
+    if (arm2 && dom.arm2Controls) {
+      dom.arm2Controls.classList.remove("hidden");
+      const arm2Aligned = isEntityAligned(arm2);
+      const arm2Limit = arm2.limitFlashUntil && animTime < arm2.limitFlashUntil;
+      dom.arm2Angle.textContent = `${Math.round(arm2.angle)}°${arm2Aligned ? " ✓" : ""}`;
+      dom.arm2Angle.classList.toggle("aligned", arm2Aligned);
+      dom.arm2Angle.classList.toggle("limit-hit", Boolean(arm2Limit));
+    } else if (dom.arm2Controls) {
+      dom.arm2Controls.classList.add("hidden");
     }
 
     // Tide indicator (Ebb & Flood intervals)
@@ -2422,18 +2443,38 @@
       });
 
       dom.btnArmCcw.addEventListener("click", () => {
-        if (PlanetaryArmSystem.stepFirstRotatable(state, -1)) {
+        if (PlanetaryArmSystem.stepRotatableArm(state, 0, -1)) {
           OpticsEngine.recompute(state);
-          updateUI();
           checkVictory();
+          evaluateMovePenaltyAndLimits();
+          updateUI();
         }
       });
 
       dom.btnArmCw.addEventListener("click", () => {
-        if (PlanetaryArmSystem.stepFirstRotatable(state, 1)) {
+        if (PlanetaryArmSystem.stepRotatableArm(state, 0, 1)) {
           OpticsEngine.recompute(state);
-          updateUI();
           checkVictory();
+          evaluateMovePenaltyAndLimits();
+          updateUI();
+        }
+      });
+
+      dom.btnArm2Ccw.addEventListener("click", () => {
+        if (PlanetaryArmSystem.stepRotatableArm(state, 1, -1)) {
+          OpticsEngine.recompute(state);
+          checkVictory();
+          evaluateMovePenaltyAndLimits();
+          updateUI();
+        }
+      });
+
+      dom.btnArm2Cw.addEventListener("click", () => {
+        if (PlanetaryArmSystem.stepRotatableArm(state, 1, 1)) {
+          OpticsEngine.recompute(state);
+          checkVictory();
+          evaluateMovePenaltyAndLimits();
+          updateUI();
         }
       });
 
@@ -2513,16 +2554,34 @@
             checkVictory();
           }
         } else if (k === "a") {
-          if (PlanetaryArmSystem.stepFirstRotatable(state, -1)) {
+          const idx = e.shiftKey ? 1 : 0;
+          if (PlanetaryArmSystem.stepRotatableArm(state, idx, -1)) {
             OpticsEngine.recompute(state);
-            updateUI();
             checkVictory();
+            evaluateMovePenaltyAndLimits();
+            updateUI();
           }
         } else if (k === "d") {
-          if (PlanetaryArmSystem.stepFirstRotatable(state, 1)) {
+          const idx = e.shiftKey ? 1 : 0;
+          if (PlanetaryArmSystem.stepRotatableArm(state, idx, 1)) {
             OpticsEngine.recompute(state);
-            updateUI();
             checkVictory();
+            evaluateMovePenaltyAndLimits();
+            updateUI();
+          }
+        } else if (k === "j") {
+          if (PlanetaryArmSystem.stepRotatableArm(state, 1, -1)) {
+            OpticsEngine.recompute(state);
+            checkVictory();
+            evaluateMovePenaltyAndLimits();
+            updateUI();
+          }
+        } else if (k === "l") {
+          if (PlanetaryArmSystem.stepRotatableArm(state, 1, 1)) {
+            OpticsEngine.recompute(state);
+            checkVictory();
+            evaluateMovePenaltyAndLimits();
+            updateUI();
           }
         } else if (e.code === "Space") {
           e.preventDefault();
