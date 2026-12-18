@@ -1295,10 +1295,10 @@
     const sw = w - 20;
     const sh = 18;
     const grad = ctx.createLinearGradient(sx, 0, sx + sw, 0);
-    grad.addColorStop(0, "rgba(244, 63, 94, 0.3)");
-    grad.addColorStop(0.35, "rgba(250, 204, 21, 0.3)");
-    grad.addColorStop(0.65, "rgba(34, 197, 94, 0.3)");
-    grad.addColorStop(1, "rgba(56, 189, 248, 0.3)");
+    grad.addColorStop(0, "rgba(244, 63, 94, 0.32)");
+    grad.addColorStop(0.35, "rgba(250, 204, 21, 0.32)");
+    grad.addColorStop(0.65, "rgba(34, 197, 94, 0.32)");
+    grad.addColorStop(1, "rgba(56, 189, 248, 0.32)");
     ctx.fillStyle = grad;
     ctx.fillRect(sx, sy, sw, sh);
 
@@ -1306,13 +1306,36 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(sx, sy, sw, sh);
 
-    // Target absorption/emission lines
+    // Compute live arm-driven spectral shift from spectroscope + rotatable arm angles
+    const activeArm = state.planetaryArms.find((a) => a.rotatable);
+    const activeEpi = state.epicycles.find((e) => e.rotatable);
+    const armAngle = activeArm ? activeArm.displayAngle : activeEpi ? activeEpi.displayAngle : 0;
+    const combinedDeg = normalizeDeg(state.spectroscope.displayAngle + armAngle);
+    const armShift = ((combinedDeg % 360) / 360 - 0.5) * 0.18;
+
+    // Target absorption/emission lines + arm-reactive shifting lines
     const bands = state.level.absorptionSpectrum?.bands || [];
     const posMap = { red: 0.14, yellow: 0.38, green: 0.62, blue: 0.86, white: 0.5 };
     bands.forEach((band) => {
-      const lx = sx + (posMap[band] ?? 0.5) * sw;
+      const targetNorm = posMap[band] ?? 0.5;
+      const targetX = sx + targetNorm * sw;
       const matched = state.matchedBands.has(band);
       const cInfo = COLOR_MAP[band] || COLOR_MAP.white;
+
+      // Target slot marker
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(targetX, sy);
+      ctx.lineTo(targetX, sy + sh);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Shifting absorption line controlled by arm/spectroscope rotation (snaps to targetX when matched)
+      const liveNorm = matched ? targetNorm : Math.max(0.05, Math.min(0.95, targetNorm + armShift));
+      const lx = sx + liveNorm * sw;
+
       if (matched) {
         ctx.strokeStyle = cInfo.glow;
         ctx.lineWidth = 7;
@@ -1525,21 +1548,64 @@
     ctx.globalCompositeOperation = "lighter";
     for (const b of state.beams) {
       const cInfo = COLOR_MAP[b.color] || COLOR_MAP.white;
+
+      // Outer colored spectral bloom
       ctx.strokeStyle = cInfo.glow;
-      ctx.lineWidth = 8;
+      ctx.lineWidth = 9;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
       ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
 
+      // Inner bright core
       ctx.strokeStyle = cInfo.hex;
       ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
       ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
+
+      // Animated traveling spectral photon pulses along the beam
+      const dx = b.x2 - b.x1;
+      const dy = b.y2 - b.y1;
+      const len = Math.hypot(dx, dy);
+      if (len > 24) {
+        const ux = dx / len;
+        const uy = dy / len;
+        const spacing = 56;
+        const travel = (animTime * 95) % spacing;
+        for (let d = travel; d < Math.min(len, 900); d += spacing) {
+          const px = b.x1 + ux * d;
+          const py = b.y1 + uy * d;
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(px, py, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
+
+    // Subtle chromatic dispersion fringes from the rotating spectroscope collimator
+    const spec = state.spectroscope;
+    const baseRad = degToRad(spec.displayAngle);
+    const fringes = [
+      { color: "red", offset: -0.14 },
+      { color: "yellow", offset: -0.05 },
+      { color: "green", offset: 0.05 },
+      { color: "blue", offset: 0.14 }
+    ];
+    for (const fr of fringes) {
+      const a = baseRad + fr.offset;
+      const cInfo = COLOR_MAP[fr.color];
+      ctx.strokeStyle = cInfo.glow.replace(/0\.\d+/, "0.35");
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(spec.x + Math.cos(baseRad) * (SPECTRO_RADIUS + 4), spec.y + Math.sin(baseRad) * (SPECTRO_RADIUS + 4));
+      ctx.lineTo(spec.x + Math.cos(a) * (SPECTRO_RADIUS + 34), spec.y + Math.sin(a) * (SPECTRO_RADIUS + 34));
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
