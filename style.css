@@ -268,6 +268,32 @@ body {
   text-shadow: 0 0 8px rgba(244, 63, 94, 0.55);
 }
 
+.energy-track {
+  width: 56px;
+  height: 4px;
+  margin-top: 2px;
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.energy-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #22c55e, #38bdf8);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.energy-fill.low {
+  background: linear-gradient(90deg, #ef4444, #f59e0b);
+}
+
+.modal-badge-fail {
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
 .hud-actions {
   display: flex;
   align-items: center;

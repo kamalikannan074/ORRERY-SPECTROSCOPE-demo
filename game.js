@@ -28,6 +28,8 @@
     hudLevel: document.getElementById("hud-level"),
     hudLocks: document.getElementById("hud-locks"),
     hudTimer: document.getElementById("hud-timer"),
+    hudEnergy: document.getElementById("hud-energy"),
+    energyBarFill: document.getElementById("energy-bar-fill"),
     hudScore: document.getElementById("hud-score"),
     hudMoves: document.getElementById("hud-moves"),
     levelName: document.getElementById("level-name"),
@@ -61,6 +63,10 @@
     victoryTime: document.getElementById("victory-time"),
     btnReplay: document.getElementById("btn-replay"),
     btnNextSector: document.getElementById("btn-next-sector"),
+    failModal: document.getElementById("fail-modal"),
+    failDesc: document.getElementById("fail-desc"),
+    btnFailRetry: document.getElementById("btn-fail-retry"),
+    btnFailMenu: document.getElementById("btn-fail-menu"),
     levelsModal: document.getElementById("levels-modal"),
     levelsGrid: document.getElementById("levels-grid"),
     btnCloseLevels: document.getElementById("btn-close-levels"),
@@ -655,8 +661,12 @@
   // =========================================================================
   const TimerSystem = {
     update(state, dt) {
-      if (state.paused || state.won || isMenuOpen()) return;
+      if (state.paused || state.won || state.failed || isMenuOpen()) return;
       state.elapsedSec += dt;
+      const limit = state.level.timeLimitSec || 90;
+      if (state.elapsedSec >= limit) {
+        failLevel("Time Expired — Observatory alignment window closed.");
+      }
     },
     format(sec) {
       const whole = Math.max(0, Math.floor(sec));
@@ -984,6 +994,8 @@
     state = {
       level: lvl,
       moves: 0,
+      maxAttempts: lvl.maxAttempts || 8,
+      energy: 100,
       elapsedSec: 0,
       tideTime: 0,
       tideCurrentDir: 1,
@@ -991,6 +1003,7 @@
       tideReverseFlashUntil: 0,
       paused: false,
       won: false,
+      failed: false,
       lastScore: 0,
       spectrumMatchPct: 0,
       matchedBands: new Set(),
@@ -1033,9 +1046,35 @@
     };
 
     dom.victoryModal.classList.add("hidden");
+    dom.failModal.classList.add("hidden");
     OpticsEngine.recompute(state);
     TutorialSystem.resetForLevel(ProgressionSystem.currentLevelIdx);
     updateUI();
+  }
+
+  function failLevel(reason) {
+    if (!state || state.won || state.failed) return;
+    state.failed = true;
+    SoundSystem.playLimit();
+    if (dom.failDesc) dom.failDesc.textContent = reason;
+    if (dom.failModal) dom.failModal.classList.remove("hidden");
+    updateUI();
+  }
+
+  function evaluateMovePenaltyAndLimits() {
+    if (!state || state.won || state.failed) return;
+    if (state.mismatchWarning) {
+      const penalty = state.level.energyPenalty || 15;
+      state.energy = Math.max(0, state.energy - penalty);
+      SoundSystem.playLimit();
+      if (state.energy <= 0) {
+        failLevel("Energy Depleted — Incorrect alignment drained the spectroscope capacitor.");
+        return;
+      }
+    }
+    if (state.moves >= state.maxAttempts && !state.won) {
+      failLevel(`Attempts Exhausted (${state.moves} / ${state.maxAttempts}) — Mechanical calibration limit reached.`);
+    }
   }
 
   function checkVictory() {
@@ -1101,15 +1140,22 @@
 
     const lockedCount = state.elementLocks.filter((l) => l.locked).length;
     dom.hudLocks.textContent = `${lockedCount} / ${state.elementLocks.length}`;
-    const limitSec = lvl.timeLimitSec || 0;
-    const remainingSec = limitSec > 0 ? Math.max(0, limitSec - state.elapsedSec) : null;
-    dom.hudTimer.textContent =
-      remainingSec !== null && limitSec <= 90
-        ? `-${TimerSystem.format(remainingSec)}`
-        : TimerSystem.format(state.elapsedSec);
-    dom.hudTimer.classList.toggle("timer-urgent", remainingSec !== null && remainingSec <= 20);
+    const limitSec = lvl.timeLimitSec || 90;
+    const remainingSec = Math.max(0, limitSec - state.elapsedSec);
+    dom.hudTimer.textContent = TimerSystem.format(remainingSec);
+    dom.hudTimer.classList.toggle("timer-urgent", remainingSec <= 20);
+
+    if (dom.hudEnergy) {
+      dom.hudEnergy.textContent = `${state.energy}%`;
+      dom.hudEnergy.classList.toggle("timer-urgent", state.energy <= 30);
+    }
+    if (dom.energyBarFill) {
+      dom.energyBarFill.style.width = `${state.energy}%`;
+      dom.energyBarFill.classList.toggle("low", state.energy <= 35);
+    }
+
     dom.hudScore.textContent = String(ProgressionSystem.totalScore);
-    dom.hudMoves.textContent = String(state.moves);
+    dom.hudMoves.textContent = `${state.moves} / ${state.maxAttempts}`;
 
     dom.levelName.textContent = lvl.name;
     dom.levelSubtitle.textContent = lvl.subtitle;
@@ -2077,7 +2123,7 @@
     lastFrameTime = now;
 
     if (state) {
-      if (!state.paused && !isMenuOpen()) {
+      if (!state.paused && !state.failed && !isMenuOpen()) {
         animTime += dt;
         TimerSystem.update(state, dt);
         TideCycleSystem.update(state, dt);
@@ -2122,7 +2168,7 @@
     },
 
     rotateHit(hit, dir) {
-      if (!hit || state.won) return;
+      if (!hit || state.won || state.failed) return;
       if (hit.kind === "spectroscope") {
         SpectroscopeSystem.rotate(state, dir);
       } else if (hit.kind === "arm") {
@@ -2135,12 +2181,13 @@
         SoundSystem.playRotate();
       }
       OpticsEngine.recompute(state);
-      updateUI();
       checkVictory();
+      evaluateMovePenaltyAndLimits();
+      updateUI();
     },
 
     rotateArmByArrow(dir) {
-      if (!state || state.won) return;
+      if (!state || state.won || state.failed) return;
       const rotArm = state.planetaryArms.find((a) => a.rotatable);
       const rotEpi = state.epicycles.find((e) => e.rotatable);
       let changed = false;
@@ -2153,8 +2200,9 @@
       }
       if (changed) {
         OpticsEngine.recompute(state);
-        updateUI();
         checkVictory();
+        evaluateMovePenaltyAndLimits();
+        updateUI();
       }
     },
 
@@ -2293,6 +2341,11 @@
       dom.btnNextSector.addEventListener("click", () => {
         const nextIdx = (ProgressionSystem.currentLevelIdx + 1) % LEVELS.length;
         loadLevel(nextIdx);
+      });
+      dom.btnFailRetry.addEventListener("click", () => loadLevel(ProgressionSystem.currentLevelIdx));
+      dom.btnFailMenu.addEventListener("click", () => {
+        dom.failModal.classList.add("hidden");
+        openMainMenu();
       });
 
       // Main Menu & Sound & Credits bindings
